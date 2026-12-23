@@ -36,11 +36,11 @@ struct ActionView: Identifiable, Hashable, Codable {
     var fullQuery: String { hidesDeferred ? "(\(query)) except @deferred" : query }
 
     static let inProgress = ActionView(
-        id: "in-progress", title: "In Progress", icon: "circle.lefthalf.filled", tint: .orange, query: Filters.inProgress,
+        id: "in-progress", title: "In Progress", icon: "circle.lefthalf.filled", tint: .orange, query: Filters.withDeferred(Filters.inProgress),
         emptyTitle: "Nothing In Progress", emptyMessage: "Actions you start appear here until they are done.", hidesDeferred: true)
 
     static let today = ActionView(
-        id: "today", title: "Today", icon: "star.fill", tint: .yellow, query: Filters.today,
+        id: "today", title: "Today", icon: "star.fill", tint: .yellow, query: Filters.withDeferred(Filters.today),
         emptyTitle: "Nothing for Today", emptyMessage: "Actions tagged @today, due today or overdue appear here.", hidesDeferred: true)
 
     /// In the panel until the user chooses otherwise. The other searches start under More.
@@ -48,14 +48,14 @@ struct ActionView: Identifiable, Hashable, Codable {
 
     static let builtin = [
         inProgress, today,
-        ActionView(id: "next", title: "Next Actions", icon: "arrow.right.circle", tint: .blue, query: Filters.next,
+        ActionView(id: "next", title: "Next Actions", icon: "arrow.right.circle", tint: .blue, query: Filters.withDeferred(Filters.next),
                    emptyTitle: "No Next Actions", emptyMessage: "Open actions tagged @na appear here.", hidesDeferred: true),
-        ActionView(id: "flagged", title: "Flagged", icon: "flag.fill", tint: .orange, query: Filters.flagged,
+        ActionView(id: "flagged", title: "Flagged", icon: "flag.fill", tint: .orange, query: Filters.withDeferred(Filters.flagged),
                    emptyTitle: "Nothing Flagged", emptyMessage: "Actions tagged @flagged appear here until they are done.", hidesDeferred: true),
         ActionView(id: "deferred", title: "Deferred", icon: "hourglass", tint: .teal, query: Filters.deferred,
                    emptyTitle: "Nothing Deferred", emptyMessage: "Actions with a @defer date still to come, or in a project with one, wait here."),
-        ActionView(id: "not-done", title: "Not Done", icon: "circle", tint: .gray, query: Filters.notDone,
-                   emptyTitle: "Everything Is Done", emptyMessage: "Every action in your todo files is done or cancelled."),
+        ActionView(id: "not-done", title: "Not Done", icon: "circle", tint: .gray, query: Filters.withDeferred(Filters.notDone),
+                   emptyTitle: "Everything Is Done", emptyMessage: "Every action in your todo files is done, cancelled or deferred.", hidesDeferred: true),
         ActionView(id: "done", title: "Done", icon: "checkmark.circle", tint: .green, query: "@done",
                    emptyTitle: "Nothing Done", emptyMessage: "Actions you finish appear here."),
     ]

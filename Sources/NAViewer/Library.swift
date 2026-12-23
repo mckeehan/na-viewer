@@ -234,6 +234,11 @@ enum Filters {
     static let stockNext = "@na and not @done and not project = \"Archive\""
     /// Items put off until later stay out of the searches for what to do now.
     static let available = "not @deferred"
+    /// The same search with those items in it, for the left panel, where a switch decides.
+    static func withDeferred(_ query: String) -> String {
+        let ending = " and \(available)"
+        return query.hasSuffix(ending) ? String(query.dropLast(ending.count)) : query
+    }
     static let next = "@na and not @done and not @cancelled and not @canceled and not project = \"Archive\" and \(available)"
     static let notFinished = "not @done and not @cancelled and not @canceled"
     static let inProgress = "(@started or @doing) and \(notFinished) and \(available)"
@@ -241,7 +246,7 @@ enum Filters {
     static let today = "(@today or @due < tomorrow) and \(notFinished) and \(available)"
     static let flagged = "@flagged and \(notFinished) and \(available)"
     static let deferred = "@type = task and @deferred and \(notFinished)"
-    static let notDone = "@type = task and \(notFinished)"
+    static let notDone = "@type = task and \(notFinished) and \(available)"
     static let builtin = [
         (title: "Next Actions", icon: "arrow.right.circle", query: next),
         (title: "In Progress", icon: "circle.lefthalf.filled", query: inProgress),
