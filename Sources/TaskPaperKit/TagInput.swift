@@ -53,10 +53,11 @@ public enum TagInput {
 public struct ItemRef: Equatable {
     public private(set) var line: Int
     private var text: String
+    private var words: String
     private var count: Int
 
     public init(_ item: Item, in outline: Outline) {
-        (line, text, count) = (item.id, item.text, outline.items.count)
+        (line, text, words, count) = (item.id, item.text, item.words, outline.items.count)
     }
 
     /// The same line, else the nearest one with the same text, else whatever that line was edited into.
@@ -64,6 +65,8 @@ public struct ItemRef: Equatable {
         let items = outline.items
         if items.indices.contains(line), items[line].text == text { return items[line] }
         if let moved = items.filter({ $0.text == text }).min(by: { abs($0.id - line) < abs($1.id - line) }) { return moved }
+        // Finishing a repeating item changes its tags and adds lines below it.
+        if items.indices.contains(line), !words.isEmpty, items[line].words == words { return items[line] }
         guard items.count == count, items.indices.contains(line), !items[line].isBlank else { return nil }
         return items[line]
     }

@@ -32,7 +32,7 @@ struct Rail: View {
 
     private func entry(_ row: SidebarStore.Row) -> Entry {
         Entry(id: row.id, title: row.view.title, icon: row.view.icon, color: row.view.tint.color,
-              count: library.count(row.view.query), help: "\(row.view.title): \(row.source)")
+              count: library.count(row.view.fullQuery), help: "\(row.view.title): \(row.source)")
     }
 
     var body: some View {

@@ -114,7 +114,7 @@ struct ContentView: View {
                 FilePicker(library: library, selection: $selectedFile)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                FilterList(outlines: files.map(\.outline), isAll: isAll, query: $query, focus: $focus)
+                FilterList(outlines: files.map(\.outline), now: library.now, isAll: isAll, query: $query, focus: $focus)
                     .scrollContentBackground(.hidden)
             }
             .background(SidebarBackground())
@@ -165,9 +165,9 @@ struct FilePicker: View {
 
     var body: some View {
         Picker("Todo File", selection: $selection) {
-            Text(label("All Files", library.files.reduce(0) { $0 + $1.openActions })).tag(ContentView.allFiles)
+            Text(label("All Files", library.files.reduce(0) { $0 + $1.openActions(now: library.now) })).tag(ContentView.allFiles)
             Divider()
-            ForEach(library.files) { file in Text(label(name(file), file.openActions)).tag(file.url.path) }
+            ForEach(library.files) { file in Text(label(name(file), file.openActions(now: library.now))).tag(file.url.path) }
         }
         .labelsHidden()
         .controlSize(.large)
@@ -257,6 +257,7 @@ struct FileActions: View {
 /// Projects, saved searches and tags, like TaskPaper's sidebar. All Files has no projects or saved searches of its own.
 struct FilterList: View {
     let outlines: [Outline]
+    let now: Date
     let isAll: Bool
     @Binding var query: String
     @Binding var focus: String?
@@ -320,7 +321,7 @@ struct FilterList: View {
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {
         let compiled = try? Query(query)
         return Label(title, systemImage: icon).lineLimit(1)
-            .counted(outlines.reduce(0) { $0 + $1.listed(compiled?.evaluate($1) ?? []).count })
+            .counted(outlines.reduce(0) { $0 + $1.listed(compiled?.evaluate($1, now: now) ?? []).count })
             .help(query)
             .tag(Row.search(query))
     }

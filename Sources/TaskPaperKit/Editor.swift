@@ -13,7 +13,10 @@ public enum Edit {
 
     /// Adds `@started`, and `@doing(id)` when the item is being linked to a `doing` entry.
     case start(Item, doingID: String? = nil)
+    /// Adds `@done`. A repeating item leaves its next occurrence below it.
     case finish(Item)
+    /// Adds the next occurrence of a repeating item that was finished without one.
+    case makeNext(Item)
     /// Removes `@started` and `@doing`.
     case pause(Item)
     /// Removes `@done`, `@started` and `@doing`, so the item is open and not started.
@@ -37,6 +40,8 @@ public enum Edit {
         let crlf = source.contains("\r\n")
         var lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
 
+        let before = lines
+
         switch self {
         case .start(let item, let doingID):
             try Self.check(item, lines)
@@ -47,6 +52,12 @@ public enum Edit {
             try Self.check(item, lines)
             guard item.type == .task, !item.isDone else { throw EditError("That item is already done.") }
             lines[item.id] = Self.appending("@done(\(Self.stamp(now)))", to: lines[item.id])
+            try Self.addNext(of: item, before: before, completed: now, to: &lines)
+        case .makeNext(let item):
+            try Self.check(item, lines)
+            guard item.isMissingNext else { throw EditError("That item isn’t a finished, repeating one.") }
+            let finished = item.tag("done")?.value.flatMap { DateParser(now: now).parse($0) }
+            try Self.addNext(of: item, before: before, completed: finished ?? now, to: &lines)
         case .pause(let item):
             try Self.check(item, lines)
             guard item.isInProgress else { throw EditError("That item isn’t in progress.") }
@@ -74,6 +85,7 @@ public enum Edit {
             case .done: line = Self.appending("@done(\(Self.stamp(now)))", to: line)
             }
             lines[item.id] = line
+            if state == .done { try Self.addNext(of: item, before: before, completed: now, to: &lines) }
         case .rename(let item, let words):
             try Self.check(item, lines)
             let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -164,9 +176,9 @@ public enum Edit {
         return (at, indent)
     }
 
-    private static func indentation(_ line: String) -> String { String(line.prefix { $0 == "\t" || $0 == " " }) }
+    static func indentation(_ line: String) -> String { String(line.prefix { $0 == "\t" || $0 == " " }) }
 
-    private static func removing(_ names: Set<String>, from item: Item, line: String) -> String {
+    static func removing(_ names: Set<String>, from item: Item, line: String) -> String {
         var text = item.text
         for tag in item.tags.reversed() where names.contains(tag.name) {
             let before = text[..<tag.range.lowerBound].trimmingCharacters(in: .whitespaces)
@@ -176,7 +188,7 @@ public enum Edit {
         return indentation(line) + text
     }
 
-    private static func appending(_ tag: String, to line: String) -> String {
+    static func appending(_ tag: String, to line: String) -> String {
         var line = line
         while line.last == " " || line.last == "\t" { line.removeLast() }
         return line + " " + tag

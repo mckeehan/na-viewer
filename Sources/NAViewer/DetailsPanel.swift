@@ -27,6 +27,7 @@ struct DetailsPanel: View {
                     Divider()
                     DateRow(label: "Due", tag: "due", item: item, error: { library.error = $0 }) { value in update { set("due", value, on: $0) } }
                     DateRow(label: "Defer", tag: "defer", item: item, error: { library.error = $0 }) { value in update { set("defer", value, on: $0) } }
+                    RepeatRow(item: item, error: { library.error = $0 }) { rule in update { set("repeat", rule, on: $0) } }
                     Divider()
                     project
                 }
@@ -265,6 +266,60 @@ private struct DateRow: View {
     private func step(_ title: String, _ date: @escaping () -> TagDate) -> some View {
         Button { set(date().text) } label: { Text(title).frame(maxWidth: .infinity, minHeight: 20).contentShape(Rectangle()) }
             .accessibilityLabel("\(label) \(title)")
+    }
+}
+
+/// Sets `@repeat(rule)`: chosen from common rules or typed.
+private struct RepeatRow: View {
+    let item: Item
+    let error: (String) -> Void
+    /// Nil removes the tag.
+    let set: (String?) -> Void
+
+    private static let common = ["every day", "every weekday", "every week", "every 2 weeks", "every month", "every 3 months", "every year"]
+    private static let suffix = " after completion"
+    private var text: String { item.repeats ?? "" }
+    private var rule: RepeatRule? { RepeatRule(text) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Repeat").font(.headline)
+                Spacer()
+                if !item.isDone, let next = item.next(completed: Date()) {
+                    let date = next.due ?? next.deferred
+                    Text("then " + (date?.relative() ?? "")).foregroundStyle(.secondary).lineLimit(1)
+                        .help("The next one is \(next.due == nil ? "deferred until" : "due") \(date?.text ?? "") if you finish this one now")
+                }
+            }
+            HStack(spacing: 6) {
+                CommitField(value: text, prompt: "Never") { typed in
+                    let typed = typed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    if typed.isEmpty { return set(nil) }
+                    guard RepeatRule(typed) != nil else {
+                        return error("“\(typed)” isn’t a repeat rule NA Viewer can read, so it wasn’t saved. Try every month, every 2 weeks after completion, or every week on monday.")
+                    }
+                    set(typed)
+                }
+                Menu("Choose Repeat", systemImage: "repeat") {
+                    ForEach(Self.common, id: \.self) { rule in
+                        Button(rule.prefix(1).uppercased() + rule.dropFirst()) { set(rule + (self.rule?.afterCompletion == true ? Self.suffix : "")) }
+                    }
+                    Divider()
+                    Button("Never") { set(nil) }
+                }
+                .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+            if let rule {
+                Toggle("Count from the day it’s finished", isOn: Binding(get: { rule.afterCompletion }, set: { on in
+                    guard on != rule.afterCompletion else { return }
+                    set(on ? text + Self.suffix : text.split(separator: " ").dropLast(2).joined(separator: " "))
+                }))
+                .font(.callout)
+            } else if !text.isEmpty {
+                Label("NA Viewer can’t read this rule.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
+        }
     }
 }
 

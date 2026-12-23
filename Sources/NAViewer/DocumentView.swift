@@ -13,8 +13,7 @@ struct DocumentView: View {
     @Binding var focus: String?
     @Binding var selection: Selection?
     @FocusState private var searching: Bool
-    /// Read by the rows, so “Today” and overdue colors move on at midnight.
-    @State private var today = Date()
+    private var today: Date { library.now }
     @AppStorage("fontSize") private var chosenSize = 14.0
     private var fontSize: Double { chosenSize * theme.scale }
 
@@ -51,7 +50,7 @@ struct DocumentView: View {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         var results = Results()
         do {
-            let searches = try [view?.query, trimmed.isEmpty ? nil : trimmed].compactMap { try $0.map(Query.init) }
+            let searches = try [view?.fullQuery, trimmed.isEmpty ? nil : trimmed].compactMap { try $0.map(Query.init) }
             if !searches.isEmpty { results.matches = 0 }
             for file in files {
                 let outline = file.outline
@@ -59,7 +58,7 @@ struct DocumentView: View {
                 let scope = focused.map { [$0.id] + outline.descendants(of: $0.id).sorted() } ?? Array(outline.items.indices)
                 var found: Set<Int>?
                 if !searches.isEmpty {
-                    let matches = outline.listed(searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline)) })
+                    let matches = outline.listed(searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline, now: today)) })
                     results.matches! += matches.count
                     results.timeSpent += matches.compactMap { outline.items[$0].timeSpent }.reduce(0, +)
                     found = matches
@@ -105,6 +104,7 @@ struct DocumentView: View {
                             RowView(item: line.item, isContext: line.row.isContext,
                                     indent: max(0, line.row.indent - baseIndent), fontSize: fontSize, today: today,
                                     hasNote: !line.file.outline.noteLines(of: line.item.id).isEmpty && line.item.type != .note,
+                                    isDeferred: line.file.outline.isDeferred(line.item.id, now: today),
                                     fold: fold(line), isSelected: selected.map { $0.item.id == line.item.id && $0.file.url == line.file.url } ?? false,
                                     select: { select(line) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
                                 .disabled(library.isBusy)
@@ -130,6 +130,19 @@ struct DocumentView: View {
                 if let q = TagLink.query(from: url) { query = q }
                 return .handled
             })
+            if let (file, item) = library.missingNext {
+                Divider()
+                HStack {
+                    Image(systemName: "repeat").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("“\(item.plainTitle)” repeats, but was finished outside NA Viewer.").lineLimit(1).truncationMode(.middle).help(file.url.path)
+                    Spacer()
+                    Button("Create Next") { Task { await library.perform(.makeNext(item), on: file.url) } }
+                    Button("Stop Repeating") { Task { await library.perform(.untag(item, "repeat"), on: file.url) } }
+                }
+                .disabled(library.isBusy)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            }
             if library.isBusy {
                 Divider()
                 HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
@@ -147,8 +160,6 @@ struct DocumentView: View {
                 .padding(.vertical, 6)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in today = Date() }
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
         .onOpenURL { if let q = TagLink.query(from: $0) { query = q } }
     }
@@ -207,6 +218,8 @@ struct RowView: View {
     let today: Date
     /// Notes are only shown in the details panel, so the row says that there is one.
     let hasNote: Bool
+    /// Put off until later, by its own date or its project's.
+    let isDeferred: Bool
     let fold: Fold?
     let isSelected: Bool
     let select: () -> Void
@@ -215,7 +228,7 @@ struct RowView: View {
     @Environment(\.theme) private var theme
 
     private var isClosed: Bool { item.state == .done || item.state == .cancelled }
-    private var isWaitingToStart: Bool { !isClosed && !item.isInProgress && item.deferred?.isAhead(today) == true }
+    private var isWaitingToStart: Bool { !isClosed && !item.isInProgress && isDeferred }
 
     var body: some View {
         let look = theme.look(item, size: fontSize)
@@ -421,6 +434,7 @@ struct ItemTags: View {
                      "Due \(due.text)")
             }
             if let start = item.deferred { mark("arrow.turn.up.right", start.relative(to: today), .secondary, "@defer", "Deferred until \(start.text)") }
+            if let rule = item.repeats, RepeatRule(rule) != nil { mark("repeat", rule, .secondary, "@repeat", "Repeats \(rule)") }
             ForEach(Array(pills.enumerated()), id: \.offset) { _, tag in pill(tag) }
             if let done = date("done") { mark("checkmark", done.relative(to: today), .secondary, "@done", "Finished \(done.text)") }
             time
@@ -437,6 +451,7 @@ struct ItemTags: View {
             case "priority": item.priority == nil
             case "due": item.due == nil
             case "defer": item.deferred == nil
+            case "repeat": item.repeats.flatMap(RepeatRule.init) == nil
             case "started": item.started == nil
             case "done": date("done") == nil
             default: true

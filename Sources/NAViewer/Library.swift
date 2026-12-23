@@ -7,11 +7,13 @@ struct TodoFile: Identifiable, Equatable {
     let outline: Outline
     let modified: Date
     let size: Int
-    let openActions: Int
 
     var id: URL { url }
     var name: String { url.deletingPathExtension().lastPathComponent }
     var folder: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+
+    private static let next = try! Query(Filters.next)
+    func openActions(now: Date) -> Int { Self.next.evaluate(outline, now: now).count }
 
     static func == (a: TodoFile, b: TodoFile) -> Bool { a.url == b.url && a.modified == b.modified && a.size == b.size }
 }
@@ -25,6 +27,8 @@ final class Library {
     /// The searches saved with `na … --save`, by name.
     private(set) var savedSearches: [NaSearch] = []
     private(set) var lastChange: Change?
+    /// The current minute. Lists read it, so deferred items appear and dates change color when their time comes.
+    private(set) var now = Date()
     var error: String?
     private var timer: Timer?
 
@@ -61,6 +65,7 @@ final class Library {
     }
 
     func refresh() {
+        if Int(Date().timeIntervalSinceReferenceDate / 60) != Int(now.timeIntervalSinceReferenceDate / 60) { now = Date() }
         let registry = try? String(contentsOf: Self.registry, encoding: .utf8)
         if registryFound != (registry != nil) { registryFound = registry != nil }
         let known = Dictionary(files.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
@@ -181,7 +186,9 @@ final class Library {
         case .reopen(let i): return "Reopened “\(i.plainTitle)”"
         case .finish(let i):
             let spent = i.started.map { " after " + Duration.text(Date().timeIntervalSince($0)) } ?? ""
-            return "Finished “\(i.plainTitle)”\(spent)"
+            return "Finished “\(i.plainTitle)”\(spent)\(comesBack(i))"
+        case .makeNext(let i): return "Added the next “\(i.plainTitle)”"
+        case .status(let i, .done, _): return "Finished “\(i.plainTitle)”\(comesBack(i))"
         case .status(let i, let state, _): return "Marked “\(i.plainTitle)” \(state.name.lowercased())"
         case .rename(let i, _): return "Renamed “\(i.plainTitle)”"
         case .tag(let i, let name, let value):
@@ -191,6 +198,11 @@ final class Library {
         case .move(let i, let project): return "Moved “\(i.plainTitle)” to \(project.words)"
         case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }
+    }
+
+    private static func comesBack(_ item: Item) -> String {
+        guard let next = item.next(completed: Date()) else { return "" }
+        return next.due.map { " · next due " + $0.relative() } ?? next.deferred.map { " · back " + $0.relative() } ?? ""
     }
 
     /// na keeps each saved search in a text file of its own.
@@ -213,26 +225,29 @@ final class Library {
         if let cached, cached.modified == modified, cached.size == size { return cached }
         guard let data = try? Data(contentsOf: url) else { return cached }
         let outline = Outline(String(decoding: data, as: UTF8.self))
-        let next = (try? Query(Filters.next))?.evaluate(outline).count ?? 0
-        return TodoFile(url: url, outline: outline, modified: modified, size: size, openActions: next)
+        return TodoFile(url: url, outline: outline, modified: modified, size: size)
     }
 }
 
 enum Filters {
     /// The `Next` search na writes into every new file. Next Actions replaces it in the sidebar.
     static let stockNext = "@na and not @done and not project = \"Archive\""
-    static let next = "@na and not @done and not @cancelled and not @canceled and not project = \"Archive\""
+    /// Items put off until later stay out of the searches for what to do now.
+    static let available = "not @deferred"
+    static let next = "@na and not @done and not @cancelled and not @canceled and not project = \"Archive\" and \(available)"
     static let notFinished = "not @done and not @cancelled and not @canceled"
-    static let inProgress = "(@started or @doing) and \(notFinished)"
+    static let inProgress = "(@started or @doing) and \(notFinished) and \(available)"
     /// Marked for today, due today, or overdue.
-    static let today = "(@today or @due < tomorrow) and \(notFinished)"
-    static let flagged = "@flagged and \(notFinished)"
+    static let today = "(@today or @due < tomorrow) and \(notFinished) and \(available)"
+    static let flagged = "@flagged and \(notFinished) and \(available)"
+    static let deferred = "@type = task and @deferred and \(notFinished)"
     static let notDone = "@type = task and \(notFinished)"
     static let builtin = [
         (title: "Next Actions", icon: "arrow.right.circle", query: next),
         (title: "In Progress", icon: "circle.lefthalf.filled", query: inProgress),
         (title: "Today", icon: "star", query: today),
         (title: "Flagged", icon: "flag", query: flagged),
+        (title: "Deferred", icon: "hourglass", query: deferred),
         (title: "Not Done", icon: "circle", query: notDone),
         (title: "Done", icon: "checkmark.circle", query: "@done"),
     ]
@@ -291,12 +306,18 @@ extension Library {
     /// How many items match across every file.
     func count(_ query: String) -> Int {
         guard let query = try? Query(query) else { return 0 }
-        return files.reduce(0) { $0 + $1.outline.listed(query.evaluate($1.outline)).count }
+        return files.reduce(0) { $0 + $1.outline.listed(query.evaluate($1.outline, now: now)).count }
     }
 
     func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {
         guard let file = files.first(where: { $0.url == selection.file }) else { return nil }
         return selection.ref.find(in: file.outline).map { (file, $0) }
+    }
+
+    /// A repeating item finished with na or an editor, which leave no next occurrence.
+    var missingNext: (file: TodoFile, item: Item)? {
+        for file in files { if let item = file.outline.items.first(where: \.isMissingNext) { return (file, item) } }
+        return nil
     }
 
     /// Every tag in use, how often, and its values, for completing tags as they are typed.

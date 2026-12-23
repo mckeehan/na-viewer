@@ -1,8 +1,8 @@
 import Foundation
 
-/// The tags TaskPaper and na users share by convention: `@priority(p)`, `@due(date)`, `@defer(date)`, `@flagged` and `@today`.
+/// The tags TaskPaper and na users share by convention: `@priority(p)`, `@due(date)`, `@defer(date)`, `@repeat(rule)`, `@flagged` and `@today`.
 extension Item {
-    public static let conventions: Set = ["priority", "due", "defer", "flagged", "today"]
+    public static let conventions: Set = ["priority", "due", "defer", "repeat", "flagged", "today"]
 
     public var isFlagged: Bool { tag("flagged") != nil }
     public var isToday: Bool { tag("today") != nil }

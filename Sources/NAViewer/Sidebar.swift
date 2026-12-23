@@ -11,6 +11,7 @@ final class SidebarStore {
         var title: String?
         var icon: String?
         var tint: ActionView.Tint?
+        var hidesDeferred: Bool?
     }
 
     /// A search with the user's choices applied.
@@ -51,7 +52,8 @@ final class SidebarStore {
         let known = Dictionary(builtin.map { ($0.id, ($0, $0.query, String?.none)) } + saved.map { search in
             if let old = replaced[search.name] {
                 let view = ActionView(id: "na:" + search.name, title: old.title, icon: old.icon, tint: old.tint, query: search.query ?? "",
-                                      emptyTitle: old.emptyTitle, emptyMessage: old.emptyMessage)
+                                      emptyTitle: old.emptyTitle, emptyMessage: old.emptyMessage,
+                                      hidesDeferred: old.hidesDeferred && !search.command.contains("@defer"))
                 return (view.id, (view, search.command, search.problem))
             }
             let view = ActionView(id: "na:" + search.name, title: search.title, icon: "magnifyingglass", tint: .gray, query: search.query ?? "",
@@ -68,6 +70,7 @@ final class SidebarStore {
             if let own = entry.title { view.title = own }
             if let icon = entry.icon { view.icon = icon }
             if let tint = entry.tint { view.tint = tint }
+            if let hides = entry.hidesDeferred { view.hidesDeferred = hides }
             return Row(view: view, isShown: entry.isShown, defaultTitle: title, source: source, problem: problem)
         }
     }
@@ -161,6 +164,7 @@ private struct SidebarSettingsRow: View {
                     LookEditor(row: row, name: row.view.title,
                                setName: { text in update { $0.title = text.isEmpty || text == row.defaultTitle ? nil : text } },
                                pickIcon: { icon in update { $0.icon = icon } }, pickTint: { tint in update { $0.tint = tint } },
+                               hideDeferred: { hides in update { $0.hidesDeferred = hides } },
                                move: { store.move(row.id, by: $0, library.savedSearches) })
                 }
         }
@@ -175,6 +179,7 @@ private struct LookEditor: View {
     let setName: (String) -> Void
     let pickIcon: (String) -> Void
     let pickTint: (ActionView.Tint) -> Void
+    let hideDeferred: (Bool) -> Void
     let move: (Int) -> Void
 
     private var icon: String { row.view.icon }
@@ -209,6 +214,10 @@ private struct LookEditor: View {
                     .accessibilityLabel(t.rawValue.capitalized)
                     .accessibilityAddTraits(t == tint ? .isSelected : [])
                 }
+            }
+            if row.id != "deferred" {
+                Toggle("Hide deferred items until their date", isOn: Binding(get: { row.view.hidesDeferred }, set: hideDeferred))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 4), count: 8), spacing: 4) {
@@ -262,7 +271,7 @@ struct MoreList: View {
             ForEach(rows) { row in
                 Button { select(row.id); close() } label: {
                     Label { Text(row.view.title).lineLimit(1) } icon: { Image(systemName: row.view.icon).foregroundStyle(row.view.tint.color).frame(width: 20) }
-                        .counted(row.problem == nil ? library.count(row.view.query) : 0)
+                        .counted(row.problem == nil ? library.count(row.view.fullQuery) : 0)
                         .padding(6)
                         .background(row.id == selection ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
