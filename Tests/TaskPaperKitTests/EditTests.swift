@@ -74,4 +74,153 @@ final class EditTests: XCTestCase {
         let o = Outline("- a\n- b @started(2026-12-23 09:00)\n- c @waiting\n- d @maybe\n- e @canceled @started(x)\n- f @done @cancelled\n- g @waiting @doing(x)")
         XCTAssertEqual(o.items.map(\.state), [.open, .inProgress, .waiting, .maybe, .cancelled, .done, .inProgress])
     }
+
+    func apply(_ text: String, _ edit: (Outline) throws -> Edit?) throws -> String {
+        try XCTUnwrap(edit(Outline(text))).apply(to: text, now: now)
+    }
+
+    func testStatusChanges() throws {
+        func to(_ s: TaskState, _ t: String) throws -> String { try apply(t) { $0.items[0].edit(to: s) } }
+        XCTAssertEqual(try to(.waiting, "- a @started(x) @doing(id) @na"), "- a @na @waiting")
+        XCTAssertEqual(try to(.cancelled, "- a @started(x)"), "- a @started(x) @cancelled(2026-12-23 10:40)")
+        XCTAssertEqual(try to(.inProgress, "- a @hold"), "- a @started(2026-12-23 10:40)")
+        XCTAssertEqual(try to(.inProgress, "- a @started(old) @done(old)"), "- a @started(2026-12-23 10:40)")
+        XCTAssertEqual(try to(.done, "- a @canceled"), "- a @done(2026-12-23 10:40)")
+        XCTAssertEqual(try to(.open, "- a @maybe @na"), "- a @na")
+        XCTAssertNil(Outline("- a").items[0].edit(to: .open))
+        for old in ["- a", "- a @started(x)", "- a @waiting", "- a @maybe", "- a @cancelled", "- a @done"] {
+            for new in TaskState.allCases where Outline(old).items[0].state != new {
+                XCTAssertEqual(Outline(try to(new, old)).items[0].state, new, "\(old) to \(new)")
+            }
+        }
+    }
+
+    func testRename() throws {
+        XCTAssertEqual(try apply("\t- a @x(1) b @na") { .rename($0.items[0], " new\n words ") }, "\t- new words @x(1) @na")
+        XCTAssertEqual(try apply("- a @na @x(1)") { .rename($0.items[0], "b @x(2)") }, "- b @x(2) @na")
+        XCTAssertEqual(try apply("Work: @hot") { .rename($0.items[0], "Home") }, "Home: @hot")
+        XCTAssertThrowsError(try apply("- a") { .rename($0.items[0], " ") })
+        XCTAssertEqual(Outline("- see @name then @na x").items[0].words, "see then x")
+        XCTAssertEqual(Outline("Work: @hot").items[0].words, "Work")
+    }
+
+    func testTags() throws {
+        XCTAssertEqual(try apply("- a @p(1) @na") { .tag($0.items[0], "p", value: "2") }, "- a @p(2) @na")
+        XCTAssertEqual(try apply("- a @p(1) @na") { .tag($0.items[0], "p", value: nil) }, "- a @p @na")
+        XCTAssertEqual(try apply("- a") { .tag($0.items[0], "w", value: "Bob (NY)") }, "- a @w(Bob \\(NY\\))")
+        XCTAssertEqual(Outline("- a @w(Bob \\(NY\\))").items[0].tag("w")?.value, "Bob (NY)")
+        XCTAssertEqual(try apply("- a @p(1) @na") { .untag($0.items[0], "p") }, "- a @na")
+        XCTAssertThrowsError(try apply("- a") { .tag($0.items[0], "two words", value: nil) })
+    }
+
+    func testNotes() throws {
+        let text = "P:\n\t- a\n\t\tone\n\n\t\t\ttwo\n\t\t- sub\n\t\tlate\n\t- b"
+        XCTAssertEqual(Outline(text).note(of: 1), "one\n\n\ttwo")
+        XCTAssertEqual(try apply(text) { .note($0.items[1], "x\n\n\ty\n") }, "P:\n\t- a\n\t\tx\n\n\t\t\ty\n\t\t- sub\n\t\tlate\n\t- b")
+        XCTAssertEqual(try apply(text) { .note($0.items[1], "") }, "P:\n\t- a\n\t\t- sub\n\t\tlate\n\t- b")
+        XCTAssertEqual(try apply(text) { .note($0.items[7], "https://x.y/z") }, text + "\n\t\thttps://x.y/z")
+        XCTAssertThrowsError(try apply(text) { .note($0.items[1], "fine\n- task") })
+        XCTAssertThrowsError(try apply(text) { .note($0.items[1], "See:") })
+        XCTAssertEqual(try apply("- a\r\n- b\r\n") { .note($0.items[0], "n") }, "- a\r\n\tn\r\n- b\r\n")
+    }
+
+    func testMove() throws {
+        let text = "A:\n\t- one\n\t\tnote\n\t- two\nB:\n\t- three\n\tC:\n\t\t- four"
+        XCTAssertEqual(try apply(text) { .move($0.items[1], to: $0.items[4]) }, "A:\n\t- two\nB:\n\t- three\n\t- one\n\t\tnote\n\tC:\n\t\t- four")
+        XCTAssertEqual(try apply(text) { .move($0.items[1], to: $0.items[6]) }, "A:\n\t- two\nB:\n\t- three\n\tC:\n\t\t- four\n\t\t- one\n\t\t\tnote")
+        XCTAssertEqual(try apply(text) { .move($0.items[7], to: $0.items[0]) }, "A:\n\t- one\n\t\tnote\n\t- two\n\t- four\nB:\n\t- three\n\tC:")
+        XCTAssertEqual(try apply(text) { .move($0.items[1], to: $0.items[0]) }, text)
+        XCTAssertThrowsError(try apply(text) { .move($0.items[4], to: $0.items[6]) })
+    }
+
+    func testTagInput() {
+        let known: [String: (count: Int, values: [String: Int])] = [
+            "na": (9, [:]), "rotate": (5, [:]), "errand": (2, [:]), "priority": (3, ["3": 2, "1": 1]), "done": (30, [:])]
+        func s(_ t: String) -> [String] { TagInput.suggestions(t, known: known, excluding: ["na", "done"]) }
+        XCTAssertEqual(s("r"), ["rotate", "priority", "errand"].sorted { a, b in (a.hasPrefix("r") ? 0 : 1, -known[a]!.count) < (b.hasPrefix("r") ? 0 : 1, -known[b]!.count) })
+        XCTAssertEqual(s("@PRI"), ["priority"])
+        XCTAssertEqual(s("priority("), ["priority(3)", "priority(1)"])
+        XCTAssertEqual(s("priority(1)"), [])
+        XCTAssertEqual(s("n"), ["errand"])
+        XCTAssertEqual(TagInput.parse("@due(2026-12-30")?.value, "2026-12-30")
+        XCTAssertNil(TagInput.parse("two words"))
+    }
+
+    func testItemRefFollowsEdits() {
+        let before = Outline("- a\n- b\n- c")
+        let ref = ItemRef(before.items[1], in: before)
+        XCTAssertEqual(ref.find(in: Outline("- x\n- a\n- b\n- c"))?.id, 2)
+        XCTAssertEqual(ref.find(in: Outline("- a\n- b @done\n- c"))?.id, 1)
+        XCTAssertNil(ref.find(in: Outline("- a\n- c")))
+    }
+
+    func testDoingEntries() throws {
+        let json = #"{"items":[{"date":"2026-12-23 11:00:00 -0500","end_date":"","title":"B @x","section":"Currently","note":"more\nna:ab12"},{"date":"2026-12-23 09:00:00 -0500","end_date":"2026-12-23 09:30:00 -0500","title":"A @done(2026-12-23 09:30)","section":"Archive","note":"na:ab12"},{"date":"2026-12-23 09:00:00 -0500","end_date":"","title":"C","section":"Currently","note":"na:ab129"}]}"#
+        let entries = try DoingEntry.parse(Data(json.utf8), linkedTo: "ab12")
+        XCTAssertEqual(entries.map(\.title), ["A", "B @x"])
+        XCTAssertEqual(entries.map(\.note), ["", "more"])
+        XCTAssertEqual(entries[0].end?.timeIntervalSince(entries[0].start), 1800)
+        XCTAssertNil(entries[1].end)
+        XCTAssertEqual(try DoingEntry.parse(Data(#"{"section":"","items":[],"timers":""}"#.utf8), linkedTo: "x"), [])
+    }
+
+    func testConventions() throws {
+        func item(_ t: String) -> Item { Outline(t).items[0] }
+        let a = item("- a @priority(3) @due(2026-12-24) @defer(2026-12-23 14:00) @flagged @today")
+        XCTAssertEqual(a.priority, "3")
+        XCTAssertTrue(a.isFlagged && a.isToday)
+        XCTAssertEqual(a.due?.hasTime, false)
+        XCTAssertEqual(a.due?.text, "2026-12-24")
+        XCTAssertEqual(a.deferred?.text, "2026-12-23 14:00")
+        XCTAssertNil(item("- a @due @priority").due)
+        XCTAssertNil(item("- a @due(someday)").due)
+
+        func d(_ t: String) throws -> TagDate { try XCTUnwrap(TagDate(t, now: now)) }
+        XCTAssertFalse(try d("2026-12-23").isPast(now)) // due today isn't overdue yet
+        XCTAssertTrue(try d("2026-12-22").isPast(now))
+        XCTAssertTrue(try d("2026-12-23 09:00").isPast(now))
+        XCTAssertFalse(try d("2026-12-23").isAhead(now))
+        XCTAssertTrue(try d("2026-12-23 14:00").isAhead(now))
+        XCTAssertEqual(try ["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-26"].map { try d($0).relative(to: now) }, ["Yesterday", "Today", "Tomorrow", "Saturday"])
+        XCTAssertEqual(try d("tomorrow").text, "2026-12-24")
+        XCTAssertEqual(try d("2026-12-31").adding(.month, 1).text, "2027-01-31")
+        XCTAssertEqual(try d("2026-12-23 14:00").adding(.day, 1).text, "2026-12-24 14:00")
+    }
+
+    func testTodaySearchFindsDueAndOverdue() throws {
+        let o = Outline("- a @today\n- b @due(2026-12-20)\n- c @due(2026-12-23 18:00)\n- d @due(2026-12-24)\n- e @due(2026-12-23)\n- f")
+        XCTAssertEqual(try Query("@today or @due < tomorrow").evaluate(o, now: now).sorted(), [0, 1, 2, 4])
+    }
+
+    func testTypedDatesLookAhead() {
+        // now is a Wednesday
+        XCTAssertEqual(["monday", "tue", "wednesday", "friday", "yesterday", "2026-12-21", "tomorrow", "december"].map { TagDate.upcoming($0, now: now)?.text },
+                       ["2026-12-28", "2026-12-29", "2026-12-23", "2026-12-25", "2026-12-22", "2026-12-21", "2026-12-24", "2026-12-01"])
+    }
+
+    func testRowsFoldAndSkipRepeatedName() {
+        let o = Outline("Inbox:\n\t- a\nMy App:\n\tNew:\n\t\t- b\n\t\t- c @done\n\tBugs:\n\t\t- d")
+        let all = Array(o.items.indices)
+        func show(_ rows: [OutlineRow]) -> [String] { rows.map { "\($0.id):\($0.indent)" + ($0.isCollapsed ? "+\($0.hidden)" : "") } }
+        XCTAssertEqual(show(o.rows(in: all, found: nil) { _ in false }), ["0:0", "1:1", "2:0", "3:1", "4:2", "5:2", "6:1", "7:2"])
+        XCTAssertEqual(show(o.rows(in: all, found: nil, heading: "my-app") { _ in false }), ["0:0", "1:1", "3:0", "4:1", "5:1", "6:0", "7:1"])
+        XCTAssertEqual(show(o.rows(in: all, found: nil) { $0 == 2 }), ["0:0", "1:1", "2:0+2"])
+        // Collapsing the project that is left out must not lose its contents.
+        XCTAssertEqual(show(o.rows(in: all, found: [4, 7], heading: "my-app") { $0 == 2 || $0 == 3 }), ["3:0+1", "6:0", "7:1"])
+        let rows = o.rows(in: all, found: [4]) { _ in false }
+        XCTAssertEqual(rows.map(\.isContext), [true, true, false])
+        XCTAssertEqual(rows.map(\.isFoldable), [true, true, false])
+    }
+
+    func testRepeatedNameStaysWhenItSaysMore() {
+        func ids(_ text: String, _ found: Set<Int>? = nil) -> [Int] {
+            let o = Outline(text)
+            return o.rows(in: Array(o.items.indices), found: found, heading: "app") { _ in false }.map(\.id)
+        }
+        XCTAssertEqual(ids("app:\n\t- x"), [1])
+        XCTAssertEqual(ids("app: @work\n\t- x"), [0, 1])
+        XCTAssertEqual(ids("Inbox:\n- a\napp:\n\t- x"), [0, 1, 2, 3]) // x would look like an Inbox item
+        XCTAssertEqual(ids("Other:\n\tapp:\n\t\t- x"), [0, 1, 2])
+        XCTAssertEqual(ids("app:\n\t- x", [0]), [0])
+    }
 }

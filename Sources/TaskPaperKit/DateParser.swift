@@ -1,18 +1,18 @@
 import Foundation
 
 /// The date phrases TaskPaper accepts: ISO dates, `today`, `next week`, `friday`, `today +3 days`, `-2h`…
-struct DateParser {
+public struct DateParser {
     var now: Date
     var calendar: Calendar
 
-    init(now: Date = Date()) {
+    public init(now: Date = Date()) {
         self.now = now
         calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US_POSIX") // date phrases are English
         calendar.firstWeekday = 2 // TaskPaper weeks start on Monday
     }
 
-    func parse(_ string: String) -> Date? {
+    public func parse(_ string: String) -> Date? {
         let s = string.trimmingCharacters(in: .whitespaces).lowercased()
         if let d = iso(s) { return d }
         var words = s.replacingOccurrences(of: "+", with: " + ")

@@ -20,6 +20,17 @@ public enum Edit {
     case reopen(Item)
     /// Adds a next action to a project, or to the Inbox (created if missing) when `project` is nil.
     case add(String, project: Item?, at: Position)
+    /// Moves a task to any state, dropping the tags of the state it leaves. `Item.edit(to:)` picks na's own edits where they fit.
+    case status(Item, TaskState, doingID: String? = nil)
+    /// Replaces the words of a task or project. Its tags are kept, after the words.
+    case rename(Item, String)
+    /// Adds a tag, or changes its value in place.
+    case tag(Item, String, value: String?)
+    case untag(Item, String)
+    /// Replaces the note directly below an item; see `Outline.noteLines(of:)`.
+    case note(Item, String)
+    /// Moves an item, with everything below it, to the end of a project's own items.
+    case move(Item, to: Item)
 
     public func apply(to source: String, now: Date = Date()) throws -> String {
         // Swift treats CRLF as one character, so edit with plain newlines and put CRLF back.
@@ -46,6 +57,70 @@ public enum Edit {
             lines[item.id] = Self.removing(["done", "started", "doing"], from: item, line: lines[item.id])
         case .add(let text, let project, let position):
             try Self.add(text, to: project, at: position, in: &lines)
+        case .status(let item, let state, let doingID):
+            try Self.check(item, lines)
+            guard item.type == .task else { throw EditError("Only tasks have a status.") }
+            guard item.state != state else { return source }
+            var drop: Set = ["done", "cancelled", "canceled", "waiting", "hold", "blocked", "maybe", "someday"]
+            // Closing a started item keeps the record of when it began.
+            if !(item.state == .inProgress && (state == .done || state == .cancelled)) { drop.formUnion(["started", "doing"]) }
+            var line = Self.removing(drop, from: item, line: lines[item.id])
+            switch state {
+            case .open: break
+            case .inProgress: line = Self.appending("@started(\(Self.stamp(now)))" + (doingID.map { " @doing(\($0))" } ?? ""), to: line)
+            case .waiting: line = Self.appending("@waiting", to: line)
+            case .maybe: line = Self.appending("@maybe", to: line)
+            case .cancelled: line = Self.appending("@cancelled(\(Self.stamp(now)))", to: line)
+            case .done: line = Self.appending("@done(\(Self.stamp(now)))", to: line)
+            }
+            lines[item.id] = line
+        case .rename(let item, let words):
+            try Self.check(item, lines)
+            let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard item.type != .note, !words.isEmpty else { throw EditError("The title can’t be empty.") }
+            let typed = Set(TagParser.parse(words).map(\.name))
+            let tags = item.tags.filter { !typed.contains($0.name) }.map { String(item.text[$0.range]) }
+            let head = item.type == .task ? "- " + words : words + ":"
+            lines[item.id] = Self.indentation(lines[item.id]) + ([head] + tags).joined(separator: " ")
+        case .tag(let item, let name, let value):
+            try Self.check(item, lines)
+            guard TagInput.isName(name) else { throw EditError("Tag names can use letters, numbers, “-”, “_” and “.”.") }
+            let tag = TagInput.text(name, value)
+            if let old = item.tag(name) {
+                lines[item.id] = Self.indentation(lines[item.id]) + item.text.replacingCharacters(in: old.range, with: tag)
+            } else {
+                lines[item.id] = Self.appending(tag, to: lines[item.id])
+            }
+        case .untag(let item, let name):
+            try Self.check(item, lines)
+            lines[item.id] = Self.removing([name], from: item, line: lines[item.id])
+        case .note(let item, let text):
+            try Self.check(item, lines)
+            let old = Outline(lines.joined(separator: "\n")).noteLines(of: item.id)
+            var new = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            while new.last?.allSatisfy(\.isWhitespace) == true { new.removeLast() }
+            while new.first?.allSatisfy(\.isWhitespace) == true { new.removeFirst() }
+            for line in new where !line.allSatisfy(\.isWhitespace) && Outline(line).items.first?.type != .note {
+                throw EditError("The note wasn’t saved. TaskPaper reads a line that starts with “- ” as a task and one that ends with “:” as a project: “\(line.trimmingCharacters(in: .whitespaces))”")
+            }
+            let indent = Self.indentation(lines[item.id]) + "\t"
+            lines.replaceSubrange(old, with: new.map { $0.allSatisfy(\.isWhitespace) ? "" : indent + $0 })
+        case .move(let item, let project):
+            try Self.check(item, lines)
+            try Self.check(project, lines)
+            let outline = Outline(lines.joined(separator: "\n"))
+            let end = outline.descendants(of: item.id).max() ?? item.id
+            let block = item.id...end
+            guard project.type == .project, !block.contains(project.id) else { throw EditError("An item can’t be moved into itself.") }
+            guard outline.items[item.id].parent != project.id else { return source }
+            var (at, indent) = Self.slot(.end, in: project, outline)
+            let old = Self.indentation(lines[item.id])
+            let moved = lines[block].map { line in
+                line.hasPrefix(old) && !line.allSatisfy(\.isWhitespace) ? String(repeating: "\t", count: indent) + line.dropFirst(old.count) : line
+            }
+            lines.removeSubrange(block)
+            if at > end { at -= moved.count }
+            lines.insert(contentsOf: moved, at: at)
         }
         return lines.joined(separator: crlf ? "\r\n" : "\n")
     }
@@ -69,6 +144,12 @@ public enum Edit {
             lines.insert(contentsOf: ["Inbox:", "\t- \(task)"], at: 0)
             return
         }
+        let (at, indent) = slot(position, in: target, outline)
+        lines.insert(String(repeating: "\t", count: indent) + "- " + task, at: at)
+    }
+
+    /// Where a new item goes in a project, and how far to indent it.
+    private static func slot(_ position: Position, in target: Item, _ outline: Outline) -> (at: Int, indent: Int) {
         var at = target.id + 1
         var indent = target.indent + 1
         if position == .end {
@@ -80,8 +161,10 @@ public enum Edit {
                 indent = min(indent, outline.items[last].indent)
             }
         }
-        lines.insert(String(repeating: "\t", count: indent) + "- " + task, at: at)
+        return (at, indent)
     }
+
+    private static func indentation(_ line: String) -> String { String(line.prefix { $0 == "\t" || $0 == " " }) }
 
     private static func removing(_ names: Set<String>, from item: Item, line: String) -> String {
         var text = item.text
@@ -90,7 +173,7 @@ public enum Edit {
             let after = text[tag.range.upperBound...].trimmingCharacters(in: .whitespaces)
             text = [before, after].filter { !$0.isEmpty }.joined(separator: " ")
         }
-        return line.prefix { $0 == "\t" || $0 == " " } + text
+        return indentation(line) + text
     }
 
     private static func appending(_ tag: String, to line: String) -> String {
@@ -99,7 +182,7 @@ public enum Edit {
         return line + " " + tag
     }
 
-    private static func stamp(_ date: Date) -> String {
+    public static func stamp(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm"
@@ -108,13 +191,58 @@ public enum Edit {
 }
 
 extension Outline {
+    /// The lines of the note directly below an item, before any subtask. Blank lines count when more of the note follows.
+    public func noteLines(of id: Int) -> Range<Int> {
+        let below = Set(descendants(of: id))
+        var end = id + 1
+        var n = end
+        while n < items.count, items[n].isBlank || (items[n].type == .note && below.contains(n)) {
+            n += 1
+            if !items[n - 1].isBlank { end = n }
+        }
+        return id + 1..<end
+    }
+
+    /// The note directly below an item, with any deeper indentation kept as tabs.
+    public func note(of id: Int) -> String {
+        let lines = noteLines(of: id)
+        let base = lines.filter { !items[$0].isBlank }.map { items[$0].indent }.min() ?? 0
+        return lines.map { items[$0].isBlank ? "" : String(repeating: "\t", count: items[$0].indent - base) + items[$0].text }
+            .joined(separator: "\n")
+    }
+
+    /// The project an item is in, however deeply nested.
+    public func project(containing id: Int) -> Item? { ancestors(of: id).map { items[$0] }.first { $0.type == .project } }
+
     public var inbox: Item? { projects.first { $0.title.caseInsensitiveCompare("Inbox") == .orderedSame } }
 }
 
 /// A task's status, read from `@done` and the tags TaskPaper users conventionally add.
-public enum TaskState { case open, inProgress, waiting, maybe, cancelled, done }
+public enum TaskState: CaseIterable { case open, inProgress, waiting, maybe, done, cancelled }
 
 extension Item {
+    /// The edit that brings a task to a state: the one na would make, or a general change of status. Nil when already there.
+    public func edit(to new: TaskState) -> Edit? {
+        switch (state, new) {
+        case let (old, new) where old == new: nil
+        case (.open, .inProgress): .start(self)
+        case (.open, .done), (.inProgress, .done): .finish(self)
+        case (.inProgress, .open): .pause(self)
+        case (.done, .open): .reopen(self)
+        default: .status(self, new)
+        }
+    }
+
+    /// The text without its marker or any tags.
+    public var words: String {
+        var s = text
+        for tag in tags.reversed() { s.removeSubrange(tag.range) }
+        s = s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if type == .task { s = s.hasPrefix("- ") ? String(s.dropFirst(2)) : s == "-" ? "" : s }
+        if type == .project, s.hasSuffix(":") { s.removeLast() }
+        return s
+    }
+
     /// The first match wins, so a finished item stays done whatever other tags it carries.
     public var state: TaskState {
         func has(_ names: String...) -> Bool { names.contains { tag($0) != nil } }
@@ -128,7 +256,7 @@ extension Item {
 
     public var isDone: Bool { tag("done") != nil }
     /// Started with `@started`, or linked to a `doing` entry with `@doing(id)`, and not finished.
-public var isInProgress: Bool { type == .task && state == .inProgress }
+    public var isInProgress: Bool { type == .task && state == .inProgress }
 
     public var started: Date? { time("started") }
 

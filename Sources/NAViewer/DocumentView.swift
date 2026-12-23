@@ -5,22 +5,34 @@ struct DocumentView: View {
     let library: Library
     let files: [TodoFile]
     let isAll: Bool
+    /// When set, only this view's matches are shown and `query` narrows them further.
+    let view: ActionView?
     @Binding var query: String
     @Binding var focus: String?
-    @State private var collapsed = Set<String>()
+    @Binding var selection: Selection?
     @FocusState private var searching: Bool
+    /// Read by the rows, so “Today” and overdue colors move on at midnight.
+    @State private var today = Date()
     @AppStorage("fontSize") private var fontSize = 14.0
 
     private struct Line: Identifiable {
         let file: TodoFile
         let item: Item
-        /// Shown only to give a match its place in the outline.
-        let isContext: Bool
+        let row: OutlineRow
         var id: String { "\(item.id):\(file.url.path)" }
     }
 
+    private struct Section: Identifiable {
+        let file: TodoFile
+        let lines: [Line]
+        let isCollapsed: Bool
+        /// What a collapsed file is hiding.
+        let hidden: Int
+        var id: URL { file.url }
+    }
+
     private struct Results {
-        var sections: [(file: TodoFile, lines: [Line])] = []
+        var sections: [Section] = []
         var matches: Int?
         var timeSpent: TimeInterval = 0
         var error: String?
@@ -36,24 +48,23 @@ struct DocumentView: View {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         var results = Results()
         do {
-            let search = trimmed.isEmpty ? nil : try Query(trimmed)
-            if search != nil { results.matches = 0 }
+            let searches = try [view?.query, trimmed.isEmpty ? nil : trimmed].compactMap { try $0.map(Query.init) }
+            if !searches.isEmpty { results.matches = 0 }
             for file in files {
                 let outline = file.outline
                 let scope = focused.map { [$0.id] + outline.descendants(of: $0.id).sorted() } ?? Array(outline.items.indices)
-                let lines: [Line]
-                if let search {
-                    let found = Set(search.evaluate(outline)).intersection(scope)
-                    let shown = found.union(found.flatMap(outline.ancestors(of:))).intersection(scope)
-                    lines = shown.sorted().map { Line(file: file, item: outline.items[$0], isContext: !found.contains($0)) }
-                    results.matches! += found.count
-                    results.timeSpent += found.compactMap { outline.items[$0].timeSpent }.reduce(0, +)
-                } else {
-                    let hidden = Set(scope.filter { outline.items[$0].type == .project && collapsed.contains(foldKey($0, file)) }
-                        .flatMap(outline.descendants(of:)))
-                    lines = scope.filter { !hidden.contains($0) }.map { Line(file: file, item: outline.items[$0], isContext: false) }
+                var found: Set<Int>?
+                if !searches.isEmpty {
+                    let matches = searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline)) }
+                    results.matches! += matches.count
+                    results.timeSpent += matches.compactMap { outline.items[$0].timeSpent }.reduce(0, +)
+                    found = matches
                 }
-                if !lines.isEmpty { results.sections.append((file, lines)) }
+                let rows = outline.rows(in: scope, found: found, heading: isAll ? file.name : nil) { library.collapsed.contains(foldKey(file, $0)) }
+                guard !rows.isEmpty else { continue }
+                let isCollapsed = isAll && library.collapsed.contains(foldKey(file))
+                results.sections.append(Section(file: file, lines: isCollapsed ? [] : rows.map { Line(file: file, item: outline.items[$0.id], row: $0) },
+                                                isCollapsed: isCollapsed, hidden: outline.countable(found).intersection(scope).count))
             }
         } catch {
             return Results(error: error.localizedDescription)
@@ -61,28 +72,37 @@ struct DocumentView: View {
         return results
     }
 
-    private func foldKey(_ id: Int, _ file: TodoFile) -> String { file.url.path + "\n" + file.outline.path(of: id) }
+    /// Each screen folds on its own, so closing a project in Todos doesn't hide what is due in Today.
+    private func foldKey(_ file: TodoFile, _ project: Int? = nil) -> String {
+        let screen = view.map { $0.id.hasPrefix("tag:") ? "tags" : $0.id } ?? "todos"
+        return [screen, file.url.path, project.map(file.outline.path(of:)) ?? ""].joined(separator: "\n")
+    }
+
+    private func toggle(_ key: String) {
+        if library.collapsed.remove(key) == nil { library.collapsed.insert(key) }
+    }
 
     var body: some View {
         let results = results
         let baseIndent = focused?.indent ?? 0
+        let selected = selection.flatMap(library.find)
         VStack(spacing: 0) {
             searchBar(results)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(results.sections, id: \.file.id) { section in
+                    ForEach(results.sections) { section in
                         if isAll {
-                            Text(section.file.name)
-                                .font(.system(size: fontSize + 4, weight: .bold))
-                                .help(section.file.url.path)
-                                .padding(.leading, 14)
-                                .padding(.top, 14)
+                            FileHeader(file: section.file, isCollapsed: section.isCollapsed, hidden: section.hidden, fontSize: fontSize) {
+                                toggle(foldKey(section.file))
+                            }
                         }
                         ForEach(section.lines) { line in
-                            RowView(item: line.item, isContext: line.isContext,
-                                    indent: max(0, line.item.indent - baseIndent), fontSize: fontSize,
-                                    fold: fold(line), perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
+                            RowView(item: line.item, isContext: line.row.isContext,
+                                    indent: max(0, line.row.indent - baseIndent), fontSize: fontSize, today: today,
+                                    note: results.matches == nil ? nil : hiddenNote(line),
+                                    fold: fold(line), isSelected: selected.map { $0.item.id == line.item.id && $0.file.url == line.file.url } ?? false,
+                                    select: { select(line) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
                                 .disabled(library.isBusy)
                         }
                     }
@@ -95,6 +115,8 @@ struct DocumentView: View {
             .overlay {
                 if let error = results.error {
                     ContentUnavailableView("Can’t Run This Search", systemImage: "exclamationmark.magnifyingglass", description: Text(error))
+                } else if results.sections.isEmpty, let view, query.isEmpty {
+                    ContentUnavailableView(view.emptyTitle, systemImage: view.icon, description: Text(view.emptyMessage))
                 } else if results.sections.isEmpty {
                     ContentUnavailableView(results.matches == nil ? "Empty File" : "No Matches", systemImage: "magnifyingglass")
                 }
@@ -121,16 +143,31 @@ struct DocumentView: View {
                 .padding(.vertical, 6)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in today = Date() }
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
         .onOpenURL { if let q = TagLink.query(from: $0) { query = q } }
     }
 
+    /// Search results leave notes out, so their rows show that there is one.
+    private func hiddenNote(_ line: Line) -> String? {
+        guard line.item.type == .task, !line.item.children.isEmpty else { return nil }
+        let note = line.file.outline.note(of: line.item.id)
+        return note.isEmpty ? nil : note
+    }
+
+    /// A note belongs to the item above it, so clicking one selects that item.
+    private func select(_ line: Line) {
+        searching = false
+        let outline = line.file.outline
+        guard let item = ([line.item.id] + outline.ancestors(of: line.item.id)).map({ outline.items[$0] }).first(where: { $0.type != .note }) else { return }
+        if let selection, let current = library.find(selection), current.file.url == line.file.url, current.item.id == item.id { return }
+        selection = Selection(file: line.file.url, ref: ItemRef(item, in: outline))
+    }
+
     private func fold(_ line: Line) -> RowView.Fold? {
-        guard line.item.type == .project, !line.item.children.isEmpty, query.isEmpty else { return nil }
-        let key = foldKey(line.item.id, line.file)
-        return RowView.Fold(isCollapsed: collapsed.contains(key)) {
-            if collapsed.remove(key) == nil { collapsed.insert(key) }
-        }
+        guard line.row.isFoldable else { return nil }
+        return RowView.Fold(isCollapsed: line.row.isCollapsed, hidden: line.row.hidden) { toggle(foldKey(line.file, line.item.id)) }
     }
 
     private func searchBar(_ results: Results) -> some View {
@@ -141,7 +178,7 @@ struct DocumentView: View {
                     .help("Showing only this project. Click to show the whole file.")
             }
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search, e.g. @na and not @done", text: $query)
+            TextField(view.map { "Search in \($0.title)" } ?? "Search, e.g. @na and not @done", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, design: .monospaced))
                 .autocorrectionDisabled()
@@ -164,66 +201,103 @@ struct DocumentView: View {
 }
 
 struct RowView: View {
-    struct Fold { let isCollapsed: Bool; let toggle: () -> Void }
+    struct Fold { let isCollapsed: Bool; let hidden: Int; let toggle: () -> Void }
 
     let item: Item
     let isContext: Bool
     let indent: Int
     let fontSize: Double
+    let today: Date
+    /// The item's note, when it isn't in the list itself.
+    let note: String?
     let fold: Fold?
+    let isSelected: Bool
+    let select: () -> Void
     let perform: (Edit) -> Void
     @State private var hovering = false
 
     private var isClosed: Bool { item.state == .done || item.state == .cancelled }
+    private var isWaitingToStart: Bool { !isClosed && !item.isInProgress && item.deferred?.isAhead(today) == true }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             marker.frame(width: 24)
-            Text(ItemText.styled(item))
-                .strikethrough(item.type == .task && isClosed, color: .secondary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            time
-            Spacer(minLength: 8)
-            if item.type == .task && !isClosed { startOrPause.opacity(hovering ? 1 : 0.3) }
+            if item.type == .task {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ItemText.linked(item.words))
+                        .strikethrough(isClosed, color: .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if item.tags.contains(where: { $0.name != "flagged" }) { ItemTags(item: item, isClosed: isClosed, today: today, fontSize: fontSize) }
+                }
+                Spacer(minLength: 8)
+                buttons
+            } else {
+                Text(ItemText.styled(item)).fixedSize(horizontal: false, vertical: true)
+                if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
+                Spacer(minLength: 8)
+            }
         }
         .font(.system(size: item.type == .project ? fontSize + 1 : fontSize, weight: item.type == .project ? .semibold : .regular))
-        .foregroundStyle(isClosed || item.type == .note ? .secondary : .primary)
+        .foregroundStyle(isClosed || isWaitingToStart || item.type == .note ? .secondary : .primary)
         .opacity(isContext ? 0.5 : 1)
+        .padding(.vertical, item.type == .task ? 6 : 3)
+        .padding(.trailing, 6)
+        .background(isSelected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .padding(.leading, 8 + CGFloat(indent) * fontSize * 1.6)
-        .padding(.top, item.type == .project ? fontSize * 0.6 : 2)
-        .padding(.bottom, 2)
+        .padding(.top, item.type == .project ? fontSize * 0.6 : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onTapGesture(perform: select)
+        .contextMenu {
+            Button("Show Details", action: select)
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.text, forType: .string)
+            }
+        }
+        .accessibilityAction(named: "Show Details", select)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            if let note {
+                Button("Note", systemImage: "note.text", action: select).foregroundStyle(.secondary).help(note)
+            }
+            if !isClosed {
+                startOrPause.opacity(hovering ? 1 : 0.3)
+                Button(item.isFlagged ? "Remove Flag" : "Flag", systemImage: item.isFlagged ? "flag.fill" : "flag") {
+                    perform(item.isFlagged ? .untag(item, "flagged") : .tag(item, "flagged", value: nil))
+                }
+                .foregroundStyle(item.isFlagged ? Color.orange : .secondary)
+                .opacity(item.isFlagged || hovering ? 1 : 0.3)
+                .help(item.isFlagged ? "Remove @flagged" : "Add @flagged")
+            } else if item.isFlagged {
+                Image(systemName: "flag.fill").foregroundStyle(.secondary).accessibilityLabel("Flagged")
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
     }
 
     @ViewBuilder private var marker: some View {
         if let fold {
-            Button(action: fold.toggle) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: fontSize * 0.65, weight: .semibold))
-                    .rotationEffect(.degrees(fold.isCollapsed ? 0 : 90))
-                    .frame(width: 20, height: fontSize)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tertiary)
-            .accessibilityLabel(fold.isCollapsed ? "Expand" : "Collapse")
+            FoldButton(isCollapsed: fold.isCollapsed, name: item.title, size: fontSize, toggle: fold.toggle)
         } else if item.type == .task {
-            Checkbox(state: item.state, size: fontSize) { perform(item.isDone ? .reopen(item) : .finish(item)) }
+            Checkbox(state: item.state, size: fontSize + 1, highlight: urgency) { perform(item.isDone ? .reopen(item) : .finish(item)) }
         } else {
             Color.clear.frame(height: 1)
         }
     }
 
-    @ViewBuilder private var time: some View {
-        if let spent = item.timeSpent {
-            Text(Duration.text(spent)).font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
-        } else if item.isInProgress, let started = item.started {
-            TimelineView(.everyMinute) { context in
-                Text(Duration.text(context.date.timeIntervalSince(started))).font(.caption).foregroundStyle(.orange).padding(.leading, 8)
-            }
+    /// Colors the circle of an item that hasn't been started: red when overdue, orange when flagged or due today.
+    private var urgency: Color? {
+        guard item.state == .open else { return nil }
+        if let due = item.due {
+            if due.isPast(today) { return .red }
+            if Calendar.current.isDate(due.date, inSameDayAs: today) { return .orange }
         }
+        return item.isFlagged ? .orange : nil
     }
 
     private var startOrPause: some View {
@@ -239,14 +313,181 @@ struct RowView: View {
     }
 }
 
+/// A file's name above its items. Clicking anywhere on it folds the file.
+struct FileHeader: View {
+    let file: TodoFile
+    let isCollapsed: Bool
+    let hidden: Int
+    let fontSize: Double
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            FoldButton(isCollapsed: isCollapsed, name: file.name, size: fontSize, toggle: toggle).frame(width: 24)
+            Text(file.name).font(.system(size: fontSize + 4, weight: .bold))
+            if isCollapsed { HiddenCount(count: hidden) }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 4)
+        .padding(.top, 14)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .help(file.url.path)
+    }
+}
+
+struct FoldButton: View {
+    let isCollapsed: Bool
+    let name: String
+    let size: Double
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: size * 0.7, weight: .semibold))
+                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                .frame(width: 20, height: size)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("\(isCollapsed ? "Expand" : "Collapse") \(name)")
+    }
+}
+
+/// How many items a folded file or project is hiding.
+struct HiddenCount: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(Color.primary.opacity(0.12), in: Capsule())
+                .padding(.leading, 8)
+                .accessibilityLabel("\(count) hidden")
+        }
+    }
+}
+
 /// Shows a task's state in place of its bullet. Clicking finishes the task, or reopens a finished one.
 struct Checkbox: View {
     let state: TaskState
     let size: Double
+    var highlight: Color?
     let toggle: () -> Void
 
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: state.icon).font(.system(size: size)).foregroundStyle(highlight ?? state.color).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(state == .cancelled)
+        .help(state == .cancelled ? "Cancelled" : state == .done ? "Done. Click to reopen." : "\(state.name). Click to finish.")
+        .accessibilityLabel(state.name)
+        .accessibilityHint(state == .done ? "Reopens the item" : "Finishes the item")
+    }
+}
+
+/// The line under an action: its conventional tags as symbols and dates, the rest as pills. Each runs a search when clicked.
+struct ItemTags: View {
+    let item: Item
+    let isClosed: Bool
+    let today: Date
+    let fontSize: Double
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            if item.isToday { mark("star.fill", "Today", isClosed ? .secondary : .yellow, "@today") }
+            if let p = item.priority { mark("exclamationmark.circle.fill", p, priorityColor(p), Self.query("priority", p), "Priority \(p)") }
+            if let due = item.due {
+                let isDueToday = Calendar.current.isDate(due.date, inSameDayAs: today)
+                mark("calendar", due.relative(to: today), isClosed ? .secondary : due.isPast(today) ? .red : isDueToday ? .orange : .secondary, "@due",
+                     "Due \(due.text)")
+            }
+            if let start = item.deferred { mark("arrow.turn.up.right", start.relative(to: today), .secondary, "@defer", "Deferred until \(start.text)") }
+            ForEach(Array(pills.enumerated()), id: \.offset) { _, tag in pill(tag) }
+            if let done = date("done") { mark("checkmark", done.relative(to: today), .secondary, "@done", "Finished \(done.text)") }
+            time
+        }
+        .font(.system(size: fontSize - 2))
+    }
+
+    /// Tags with no symbol of their own, including conventional ones whose value can't be read.
+    private var pills: [TaskPaperKit.Tag] {
+        item.tags.filter { tag in
+            switch tag.name {
+            case "today", "flagged": false
+            case "priority": item.priority == nil
+            case "due": item.due == nil
+            case "defer": item.deferred == nil
+            case "started": item.started == nil
+            case "done": date("done") == nil
+            default: true
+            }
+        }
+    }
+
+    private func date(_ name: String) -> TagDate? { item.tag(name)?.value.flatMap { TagDate($0) } }
+
+    private func priorityColor(_ p: String) -> Color {
+        guard !isClosed, let n = Double(p) else { return .secondary }
+        return n >= 5 ? .red : n >= 4 ? .orange : n >= 3 ? .yellow : .secondary
+    }
+
+    private static func query(_ name: String, _ value: String) -> String {
+        "@\(name) = \"\(value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+    }
+
+    private func search(_ query: String) { if let url = TagLink.url(query) { openURL(url) } }
+
+    private func mark(_ icon: String, _ text: String, _ color: Color, _ query: String, _ help: String? = nil) -> some View {
+        Button { search(query) } label: {
+            HStack(spacing: 3) { Image(systemName: icon).imageScale(.small); Text(text) }.foregroundStyle(color).padding(.vertical, 1.5)
+        }
+        .buttonStyle(.plain)
+        .help(help ?? query)
+        .accessibilityLabel(help ?? text)
+    }
+
+    private func pill(_ tag: TaskPaperKit.Tag) -> some View {
+        HStack(spacing: 4) {
+            Button(tag.name) { search("@\(tag.name)") }.help("Show @\(tag.name)")
+            // The id in @doing(id) means nothing to a reader; the details panel shows the entries.
+            if let value = tag.value, !value.isEmpty, tag.name != "doing" {
+                Button(value) { search(Self.query(tag.name, value)) }.foregroundStyle(.secondary).help("Show @\(tag.name)(\(value))")
+            }
+        }
+        .lineLimit(1)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 7).padding(.vertical, 1.5)
+        .background(Color.primary.opacity(isClosed ? 0.08 : 0.15), in: Capsule())
+    }
+
+    @ViewBuilder private var time: some View {
+        if let spent = item.timeSpent {
+            Text(Duration.text(spent)).foregroundStyle(.secondary).padding(.vertical, 1.5).help("Time spent")
+        } else if let started = date("started"), item.started != nil {
+            if item.isInProgress {
+                TimelineView(.everyMinute) { context in
+                    mark("play.fill", Duration.text(context.date.timeIntervalSince(started.date)), .orange, "@started", "Started \(started.text)")
+                }
+            } else {
+                mark("play.fill", started.relative(to: today), .secondary, "@started", "Started \(started.text)")
+            }
+        }
+    }
+}
+
+extension TaskState {
+    var icon: String { look.icon }
+    var name: String { look.name }
+    var color: Color { look.color }
+
     private var look: (icon: String, name: String, color: Color) {
-        switch state {
+        switch self {
         case .open: ("circle", "Not started", .secondary)
         case .inProgress: ("circle.lefthalf.filled", "In progress", .orange)
         case .waiting: ("pause.circle", "Waiting", .secondary)
@@ -254,17 +495,6 @@ struct Checkbox: View {
         case .cancelled: ("xmark.circle", "Cancelled", .secondary)
         case .done: ("checkmark.circle.fill", "Done", .green)
         }
-    }
-
-    var body: some View {
-        Button(action: toggle) {
-            Image(systemName: look.icon).font(.system(size: size)).foregroundStyle(look.color).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(state == .cancelled)
-        .help(state == .cancelled ? "Cancelled" : state == .done ? "Done. Click to reopen." : "\(look.name). Click to finish.")
-        .accessibilityLabel(look.name)
-        .accessibilityHint(state == .done ? "Reopens the item" : "Finishes the item")
     }
 }
 
@@ -314,7 +544,7 @@ enum ItemText {
         return part("@\(tag.name)", "@\(tag.name)") + part(String(source.dropFirst(tag.name.count + 1)), "@\(tag.name) = \"\(quoted)\"")
     }
 
-    private static func linked(_ s: String) -> AttributedString {
+    static func linked(_ s: String) -> AttributedString {
         let ns = s as NSString
         var result = AttributedString()
         var position = 0

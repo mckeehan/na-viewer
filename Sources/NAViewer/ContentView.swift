@@ -3,81 +3,182 @@ import TaskPaperKit
 
 struct ContentView: View {
     let library: Library
-    @AppStorage("selectedFile") private var selected = ContentView.allFiles
+    @AppStorage("selectedView") private var selectedView = ContentView.todos
+    @AppStorage("selectedFile") private var selectedFile = ContentView.allFiles
     @State private var query = ""
     @State private var focus: String?
+    /// What is typed into the search field of an action view. Kept apart so Todos is unchanged on return.
+    @State private var viewQuery = ""
     @State private var adding = false
+    @State private var selection: Selection?
+    @AppStorage("detailsWidth") private var detailsWidth = 290.0
+    @AppStorage("filterListWidth") private var filterListWidth = 210.0
 
+    @AppStorage("tagListWidth") private var tagListWidth = 190.0
+    @AppStorage("selectedTag") private var storedTag = ""
+    @AppStorage("tagsIncludeFinished") private var includeFinished = false
+
+    static let todos = "todos"
+    static let tags = "tags"
     static let allFiles = "*"
 
-    private var isAll: Bool { selected == Self.allFiles }
-    private var files: [TodoFile] { isAll ? library.files : library.files.filter { $0.url.path == selected } }
+    private var isTags: Bool { selectedView == Self.tags }
+    /// The tag last chosen, or the first one with open items when that tag is gone.
+    private var tag: String? {
+        let names = library.tagNames
+        if names.contains(storedTag) { return storedTag }
+        return names.first { library.count(ActionView.tag($0, includeFinished: includeFinished).query) > 0 } ?? names.first
+    }
+    private var view: ActionView? {
+        isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : ActionView.all.first { $0.id == selectedView }
+    }
+    private var railSelection: Binding<String> {
+        Binding(get: { isTags || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
+    }
+    private var isAll: Bool { selectedFile == Self.allFiles }
+    private var files: [TodoFile] {
+        view != nil || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
+    }
+    private var title: String { isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
+    private var singleFile: TodoFile? { view == nil && !isAll ? files.first : nil }
 
     var body: some View {
-        NavigationSplitView {
-            FileList(library: library, selection: Binding(get: { selected }, set: { if let s = $0 { selected = s } }))
-                .navigationSplitViewColumnWidth(min: 190, ideal: 240)
-        } content: {
-            FilterList(outlines: files.map(\.outline), isAll: isAll, query: $query, focus: $focus)
-                .navigationSplitViewColumnWidth(min: 170, ideal: 210)
-        } detail: {
-            if files.isEmpty {
-                ContentUnavailableView("No File Selected", systemImage: "checklist", description: Text("Choose a todo file on the left."))
+        HStack(spacing: 0) {
+            Rail(library: library, selection: railSelection)
+            Divider()
+            if isTags {
+                tags
+            } else if let view {
+                document(view)
             } else {
-                DocumentView(library: library, files: files, isAll: isAll, query: $query, focus: $focus).id(selected)
+                todos
+            }
+            if let selection, let found = library.find(selection) {
+                ColumnDivider(width: $detailsWidth, range: 250...460, resizesRight: true)
+                DetailsPanel(library: library, selection: selection, file: found.file, item: found.item) { self.selection = nil }
+                    .id(selection.id)
+                    .frame(width: detailsWidth)
             }
         }
-        .navigationTitle(isAll ? "All Files" : files.first?.name ?? "NA Viewer")
-        .navigationSubtitle(isAll ? "" : files.first?.folder ?? "")
+        .navigationTitle(title)
+        .navigationSubtitle(singleFile?.folder ?? "")
         .toolbar {
             Button("New Action", systemImage: "plus") { adding = true }
                 .keyboardShortcut("n")
                 .help("Add a next action (⌘N)")
                 .disabled(files.isEmpty)
-            if !isAll, let file = files.first { FileActions(url: file.url) }
+            if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: $focus)
+            AddActionSheet(library: library, files: files, focus: view == nil ? $focus : .constant(nil))
         }
         .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
-        .onChange(of: selected) { focus = nil; query = isAll ? Filters.next : "" }
+        .onChange(of: library.files) {
+            // A drop-down can't show a file that is gone.
+            if !isAll, files.isEmpty, view == nil { selectedFile = Self.allFiles }
+            guard let current = selection else { return }
+            if let (file, item) = library.find(current) { selection?.ref = ItemRef(item, in: file.outline) } else { selection = nil }
+        }
+        .onChange(of: selectedView) { selection = nil }
+        .onChange(of: selectedFile) { selection = nil; focus = nil; query = isAll ? Filters.next : "" }
+        .onChange(of: view?.id) { viewQuery = "" }
         .onAppear {
-            if files.isEmpty { selected = Self.allFiles }
+            if !isAll, !library.files.contains(where: { $0.url.path == selectedFile }) { selectedFile = Self.allFiles }
             if isAll { query = Filters.next }
+        }
+    }
+
+    private func document(_ view: ActionView) -> some View {
+        DocumentView(library: library, files: files, isAll: true, view: view, query: $viewQuery, focus: .constant(nil), selection: $selection)
+            .id(view.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var tags: some View {
+        if let view, let tag {
+            TagList(library: library, selection: Binding(get: { tag }, set: { storedTag = $0 }), includeFinished: $includeFinished)
+                .frame(width: tagListWidth)
+            ColumnDivider(width: $tagListWidth, range: 160...320)
+            document(view)
+        } else {
+            ContentUnavailableView("No Tags", systemImage: "tag", description: Text("Tags you add to your todos appear here."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var todos: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                FilePicker(library: library, selection: $selectedFile)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                FilterList(outlines: files.map(\.outline), isAll: isAll, query: $query, focus: $focus)
+                    .scrollContentBackground(.hidden)
+            }
+            .background(SidebarMaterial())
+            .frame(width: filterListWidth)
+            ColumnDivider(width: $filterListWidth, range: 170...340)
+            Group {
+                if files.isEmpty {
+                    ContentUnavailableView("No Todo Files", systemImage: "tray",
+                        description: Text(library.registryFound ? "None of the files na knows about exist any more."
+                                          : "na has no list of files yet. Run na in a folder with a todo file."))
+                } else {
+                    DocumentView(library: library, files: files, isAll: isAll, view: nil, query: $query, focus: $focus, selection: $selection).id(selectedFile)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
-struct FileList: View {
-    let library: Library
-    @Binding var selection: String?
+/// A line that resizes the column on its left, or on its right. HSplitView would share the window evenly and squeeze the actions.
+struct ColumnDivider: View {
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+    var resizesRight = false
+    @State private var start: Double?
 
     var body: some View {
-        List(selection: $selection) {
-            Label("All Files", systemImage: "tray.full")
-                .badge(library.files.reduce(0) { $0 + $1.openActions })
-                .tag(ContentView.allFiles)
-            Section("Todo Files") {
-                ForEach(library.files) { file in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(file.name).lineLimit(1)
-                        Text(file.folder).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                    }
-                    .badge(file.openActions)
-                    .help("\(file.url.path)\n\(file.openActions) open next actions")
-                    .contextMenu { FileActions(url: file.url) }
-                    .tag(file.url.path)
-                }
+        Divider()
+            .overlay {
+                Color.clear.frame(width: 9).contentShape(Rectangle())
+                    .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { drag in
+                            let from = start ?? width
+                            start = from
+                            width = min(max(from + (resizesRight ? -1 : 1) * drag.translation.width, range.lowerBound), range.upperBound)
+                        }
+                        .onEnded { _ in start = nil })
             }
+            .zIndex(1)
+    }
+}
+
+/// Chooses which todo file the searches and actions below come from, with each file's open next actions.
+struct FilePicker: View {
+    let library: Library
+    @Binding var selection: String
+
+    var body: some View {
+        Picker("Todo File", selection: $selection) {
+            Text(label("All Files", library.files.reduce(0) { $0 + $1.openActions })).tag(ContentView.allFiles)
+            Divider()
+            ForEach(library.files) { file in Text(label(name(file), file.openActions)).tag(file.url.path) }
         }
-        .overlay {
-            if library.files.isEmpty {
-                ContentUnavailableView("No Todo Files", systemImage: "tray",
-                    description: Text(library.registryFound ? "None of the files na knows about exist any more."
-                                      : "na has no list of files yet. Run na in a folder with a .taskpaper file."))
-            }
-        }
+        .labelsHidden()
+        .controlSize(.large)
+        .frame(maxWidth: .infinity)
+        .help("Todo file, with its open next actions")
+    }
+
+    private func label(_ name: String, _ count: Int) -> String { count > 0 ? "\(name) (\(count))" : name }
+
+    /// Adds the folder when two files share a name.
+    private func name(_ file: TodoFile) -> String {
+        library.files.filter { $0.name == file.name }.count > 1 ? "\(file.name) – \(file.folder)" : file.name
     }
 }
 

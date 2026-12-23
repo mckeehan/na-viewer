@@ -8,9 +8,9 @@ struct NAViewerApp: App {
     var body: some Scene {
         Window("NA Viewer", id: "main") {
             ContentView(library: library)
-                .frame(minWidth: 760, minHeight: 400)
+                .frame(minWidth: 860, minHeight: 400)
         }
-        .defaultSize(width: 1160, height: 760)
+        .defaultSize(width: 1280, height: 760)
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Bigger Text") { fontSize = min(fontSize + 1, 28) }.keyboardShortcut("+")

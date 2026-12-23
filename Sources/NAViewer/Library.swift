@@ -17,7 +17,7 @@ struct TodoFile: Identifiable, Equatable {
 }
 
 /// Every todo file na knows about, kept current as na or an editor changes them.
-/// Writes only when the user adds, starts, pauses, finishes or undoes.
+/// Writes only when the user makes or undoes a change.
 @MainActor @Observable
 final class Library {
     private(set) var files: [TodoFile] = []
@@ -28,6 +28,11 @@ final class Library {
 
     /// True while waiting for `doing`, which takes about a second.
     private(set) var isBusy = false
+
+    /// Files and projects folded in the list, kept between launches. JSON, because the keys contain control characters.
+    var collapsed: Set<String> = (UserDefaults.standard.data(forKey: "collapsed")).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? [] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(collapsed), forKey: "collapsed") }
+    }
 
     struct Change {
         /// What undoing has to do to the linked `doing` entry.
@@ -79,27 +84,25 @@ final class Library {
         do {
             // Check the edit is possible before `doing` records anything.
             _ = try Self.edited(edit, url)
-            switch edit {
-            case .start(let item, _) where Doing.binary != nil:
+            if let item = edit.starts, Doing.binary != nil {
                 let id = DoingLink.newID()
                 guard await Doing.start(DoingLink.title(item, file: url), id: id, for: url) else {
                     throw EditError("doing couldn’t start an entry, so the item wasn’t started.")
                 }
-                edit = .start(item, doingID: id)
+                edit = edit.linked(to: id)
                 undo = .cancel(id)
                 note = " · doing entry started"
-            case .finish(let item), .pause(let item):
-                guard let id = item.doingID else { break }
+            } else if let id = edit.stops?.doingID {
                 if await Doing.finish(id, for: url) {
                     undo = .resume(id)
                     note = " · doing entry finished"
                 } else {
                     note = " · no running doing entry found"
                 }
-            default: break
             }
             // Read again: the file may have changed while `doing` ran.
             let (before, after) = try Self.edited(edit, url)
+            guard before != after else { return }
             try Self.backUp(before, for: url)
             try Self.write(after, to: url)
             var finished: Int?
@@ -109,6 +112,15 @@ final class Library {
         } catch {
             if let undo { await Self.revert(undo, for: url) }
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Edits an item from the details panel. Waits its turn, then works on the item as it is by then.
+    func update(_ selection: Selection, _ edit: @escaping (Item) -> Edit?) {
+        Task {
+            while isBusy { try? await Task.sleep(for: .milliseconds(50)) }
+            guard let (_, item) = find(selection) else { return error = "That item is no longer in the file, so nothing was changed." }
+            if let edit = edit(item) { await perform(edit, on: selection.file) }
         }
     }
 
@@ -166,6 +178,13 @@ final class Library {
         case .finish(let i):
             let spent = i.started.map { " after " + Duration.text(Date().timeIntervalSince($0)) } ?? ""
             return "Finished “\(i.plainTitle)”\(spent)"
+        case .status(let i, let state, _): return "Marked “\(i.plainTitle)” \(state.name.lowercased())"
+        case .rename(let i, _): return "Renamed “\(i.plainTitle)”"
+        case .tag(let i, let name, let value):
+            return i.tag(name) == nil ? "Added \(TagInput.text(name, value)) to “\(i.plainTitle)”" : "Changed @\(name) on “\(i.plainTitle)”"
+        case .untag(let i, let name): return "Removed @\(name) from “\(i.plainTitle)”"
+        case .note(let i, _): return "Changed the note on “\(i.plainTitle)”"
+        case .move(let i, let project): return "Moved “\(i.plainTitle)” to \(project.words)"
         case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }
     }
@@ -186,9 +205,15 @@ enum Filters {
     /// The `Next` search na writes into every new file. Next Actions replaces it in the sidebar.
     static let stockNext = "@na and not @done and not project = \"Archive\""
     static let next = "@na and not @done and not @cancelled and not @canceled and not project = \"Archive\""
+    static let notFinished = "not @done and not @cancelled and not @canceled"
+    static let inProgress = "(@started or @doing) and \(notFinished)"
+    /// Marked for today, due today, or overdue.
+    static let today = "(@today or @due < tomorrow) and \(notFinished)"
     static let builtin = [
         (title: "Next Actions", icon: "arrow.right.circle", query: next),
-        (title: "In Progress", icon: "circle.lefthalf.filled", query: "(@started or @doing) and not @done"),
+        (title: "In Progress", icon: "circle.lefthalf.filled", query: inProgress),
+        (title: "Today", icon: "star", query: today),
+        (title: "Flagged", icon: "flag", query: "@flagged and \(notFinished)"),
         (title: "Not Done", icon: "circle", query: "@type = task and not @done and not @cancelled and not @canceled"),
         (title: "Done", icon: "checkmark.circle", query: "@done"),
     ]
@@ -205,10 +230,71 @@ enum Duration {
 }
 
 extension Item {
-    /// The task's words without any tags.
-    var plainTitle: String {
-        tags.reversed().reduce(text) { s, tag in s.replacingOccurrences(of: String(text[tag.range]), with: "") }
-            .replacingOccurrences(of: "^- ", with: "", options: .regularExpression)
-            .split(separator: " ").joined(separator: " ")
+    var plainTitle: String { words }
+}
+
+extension Edit {
+    /// The item this edit begins work on.
+    var starts: Item? {
+        switch self {
+        case .start(let item, _), .status(let item, .inProgress, _): item
+        default: nil
+        }
+    }
+
+    /// The item this edit ends work on, so its `doing` entry should finish too.
+    var stops: Item? {
+        switch self {
+        case .finish(let item), .pause(let item): item
+        case .status(let item, _, _) where item.isInProgress: item
+        default: nil
+        }
+    }
+
+    func linked(to id: String) -> Edit {
+        switch self {
+        case .start(let item, _): .start(item, doingID: id)
+        case .status(let item, let state, _): .status(item, state, doingID: id)
+        default: self
+        }
+    }
+}
+
+/// The item shown in the details panel, followed as its file changes.
+struct Selection: Equatable {
+    /// Stays the same while the item's text and line change, so the panel keeps what is being typed.
+    let id = UUID()
+    let file: URL
+    var ref: ItemRef
+}
+
+extension Library {
+    /// How many items match across every file.
+    func count(_ query: String) -> Int {
+        guard let query = try? Query(query) else { return 0 }
+        return files.reduce(0) { $0 + query.evaluate($1.outline).count }
+    }
+
+    func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {
+        guard let file = files.first(where: { $0.url == selection.file }) else { return nil }
+        return selection.ref.find(in: file.outline).map { (file, $0) }
+    }
+
+    /// Every tag in use, how often, and its values, for completing tags as they are typed.
+    var knownTags: [String: (count: Int, values: [String: Int])] {
+        var known: [String: (count: Int, values: [String: Int])] = [:]
+        for file in files {
+            for item in file.outline.items {
+                for tag in item.tags where tag.name != "search" {
+                    known[tag.name, default: (0, [:])].count += 1
+                    if let value = tag.value, !value.isEmpty { known[tag.name]!.values[value, default: 0] += 1 }
+                }
+            }
+        }
+        return known
+    }
+
+    var tagNames: [String] {
+        Set(files.flatMap { $0.outline.tagCounts.map(\.name) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 }

@@ -17,30 +17,40 @@ enum Doing {
     /// Ends the entry without recording any time.
     static func cancel(_ id: String, for file: URL) async -> Bool { await run(file, "cancel", "--unfinished", "--search", DoingLink.note(id)) }
 
-    private static func run(_ file: URL, _ arguments: String...) async -> Bool {
-        guard let binary else { return false }
+    /// The log entries linked to an id, from every section. Nil when `doing` can't be run or its answer can't be read.
+    static func entries(_ id: String, for file: URL) async -> [DoingEntry]? {
+        guard let output = await output(file, ["search", "--exact", "--output", "json", DoingLink.note(id)]) else { return nil }
+        return try? DoingEntry.parse(output, linkedTo: id)
+    }
+
+    private static func run(_ file: URL, _ arguments: String...) async -> Bool { await output(file, arguments) != nil }
+
+    /// What the command printed, or nil if it failed or took too long.
+    private static func output(_ file: URL, _ arguments: [String]) async -> Data? {
+        guard let binary else { return nil }
+        let process = Process()
+        process.executableURL = URL(filePath: binary)
+        process.arguments = arguments
+        let folder = file.deletingLastPathComponent()
+        process.currentDirectoryURL = folder
+        // Apps opened from Finder get a bare PATH; use the same Ruby as the shell.
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
+        environment["LANG"] = environment["LANG"] ?? "en_US.UTF-8"
+        environment["PWD"] = folder.path
+        process.environment = environment
+        let pipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
         return await withCheckedContinuation { done in
-            let process = Process()
-            process.executableURL = URL(filePath: binary)
-            process.arguments = arguments
-            let folder = file.deletingLastPathComponent()
-            process.currentDirectoryURL = folder
-            // Apps opened from Finder get a bare PATH; use the same Ruby as the shell.
-            var environment = ProcessInfo.processInfo.environment
-            environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
-            environment["LANG"] = environment["LANG"] ?? "en_US.UTF-8"
-            environment["PWD"] = folder.path
-            process.environment = environment
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { done.resume(returning: $0.terminationReason == .exit && $0.terminationStatus == 0) }
-            do { try process.run() } catch {
-                process.terminationHandler = nil
-                done.resume(returning: false)
-                return
+            DispatchQueue.global().async {
+                do { try process.run() } catch { return done.resume(returning: nil) }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 15) { if process.isRunning { process.terminate() } }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                done.resume(returning: process.terminationReason == .exit && process.terminationStatus == 0 ? data : nil)
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 15) { if process.isRunning { process.terminate() } }
         }
     }
 }
