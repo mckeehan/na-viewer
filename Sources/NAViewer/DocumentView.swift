@@ -55,15 +55,16 @@ struct DocumentView: View {
             if !searches.isEmpty { results.matches = 0 }
             for file in files {
                 let outline = file.outline
+                let notes = outline.noteOwners
                 let scope = focused.map { [$0.id] + outline.descendants(of: $0.id).sorted() } ?? Array(outline.items.indices)
                 var found: Set<Int>?
                 if !searches.isEmpty {
-                    let matches = searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline)) }
+                    let matches = outline.listed(searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline)) })
                     results.matches! += matches.count
                     results.timeSpent += matches.compactMap { outline.items[$0].timeSpent }.reduce(0, +)
                     found = matches
                 }
-                let rows = outline.rows(in: scope, found: found, heading: isAll ? file.name : nil) { library.collapsed.contains(foldKey(file, $0)) }
+                let rows = outline.rows(in: scope.filter { notes[$0] == nil }, found: found, heading: isAll ? file.name : nil) { library.collapsed.contains(foldKey(file, $0)) }
                 guard !rows.isEmpty else { continue }
                 let isCollapsed = isAll && library.collapsed.contains(foldKey(file))
                 results.sections.append(Section(file: file, lines: isCollapsed ? [] : rows.map { Line(file: file, item: outline.items[$0.id], row: $0) },
@@ -103,7 +104,7 @@ struct DocumentView: View {
                         ForEach(section.lines) { line in
                             RowView(item: line.item, isContext: line.row.isContext,
                                     indent: max(0, line.row.indent - baseIndent), fontSize: fontSize, today: today,
-                                    note: results.matches == nil ? nil : hiddenNote(line),
+                                    hasNote: !line.file.outline.noteLines(of: line.item.id).isEmpty && line.item.type != .note,
                                     fold: fold(line), isSelected: selected.map { $0.item.id == line.item.id && $0.file.url == line.file.url } ?? false,
                                     select: { select(line) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
                                 .disabled(library.isBusy)
@@ -150,13 +151,6 @@ struct DocumentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in today = Date() }
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
         .onOpenURL { if let q = TagLink.query(from: $0) { query = q } }
-    }
-
-    /// Search results leave notes out, so their rows show that there is one.
-    private func hiddenNote(_ line: Line) -> String? {
-        guard line.item.type == .task, !line.item.children.isEmpty else { return nil }
-        let note = line.file.outline.note(of: line.item.id)
-        return note.isEmpty ? nil : note
     }
 
     /// A note belongs to the item above it, so clicking one selects that item.
@@ -211,8 +205,8 @@ struct RowView: View {
     let indent: Int
     let fontSize: Double
     let today: Date
-    /// The item's note, when it isn't in the list itself.
-    let note: String?
+    /// Notes are only shown in the details panel, so the row says that there is one.
+    let hasNote: Bool
     let fold: Fold?
     let isSelected: Bool
     let select: () -> Void
@@ -241,6 +235,7 @@ struct RowView: View {
                 Text(ItemText.styled(item, theme: theme)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
                 if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
                 Spacer(minLength: 8)
+                if hasNote { noteButton }
             }
         }
         .font(look.font)
@@ -269,11 +264,17 @@ struct RowView: View {
         return isClosed || isWaitingToStart || item.type == .note ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
     }
 
+    private var noteButton: some View {
+        Button("Has a Note", systemImage: "note.text", action: select)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help("Has a note. Click to show it in the details panel.")
+    }
+
     private var buttons: some View {
         HStack(spacing: 10) {
-            if let note {
-                Button("Note", systemImage: "note.text", action: select).foregroundStyle(.secondary).help(note)
-            }
+            if hasNote { noteButton }
             if !isClosed {
                 startOrPause.opacity(hovering ? 1 : 0.3)
                 Button(item.isFlagged ? "Remove Flag" : "Flag", systemImage: item.isFlagged ? "flag.fill" : "flag") {

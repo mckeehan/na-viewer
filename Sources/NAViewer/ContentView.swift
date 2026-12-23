@@ -320,7 +320,7 @@ struct FilterList: View {
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {
         let compiled = try? Query(query)
         return Label(title, systemImage: icon).lineLimit(1)
-            .counted(outlines.reduce(0) { $0 + (compiled?.evaluate($1).count ?? 0) })
+            .counted(outlines.reduce(0) { $0 + $1.listed(compiled?.evaluate($1) ?? []).count })
             .help(query)
             .tag(Row.search(query))
     }

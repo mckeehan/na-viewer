@@ -291,7 +291,7 @@ extension Library {
     /// How many items match across every file.
     func count(_ query: String) -> Int {
         guard let query = try? Query(query) else { return 0 }
-        return files.reduce(0) { $0 + query.evaluate($1.outline).count }
+        return files.reduce(0) { $0 + $1.outline.listed(query.evaluate($1.outline)).count }
     }
 
     func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {

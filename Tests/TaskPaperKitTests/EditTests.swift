@@ -212,6 +212,22 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(rows.map(\.isFoldable), [true, true, false])
     }
 
+    func testNotesAreListedAsTheirItem() {
+        let o = Outline("Loose text\nApp:\n\tAbout the app\n\t- a\n\t\tfirst\n\n\t\tsecond\n\t\t- sub\n\t\tafter sub\n\t- b")
+        XCTAssertEqual(o.noteOwners, [2: 1, 4: 3, 5: 3, 6: 3])
+        XCTAssertEqual(o.listed([0, 4, 6, 8, 9]), [0, 3, 8, 9])
+        // Whatever is left out of the list is what the details panel shows.
+        for (line, owner) in o.noteOwners { XCTAssertTrue(o.noteLines(of: owner).contains(line)) }
+        let visible = o.items.indices.filter { o.noteOwners[$0] == nil }
+        XCTAssertEqual(o.rows(in: visible, found: nil, heading: "app") { _ in false }.map(\.id), [0, 1, 3, 7, 8, 9])
+        XCTAssertEqual(o.rows(in: visible, found: o.listed([6]), heading: "app") { _ in false }.map(\.id), [3])
+    }
+
+    func testProjectWithOnlyANoteDoesNotFold() {
+        let o = Outline("Ideas:\n\tjust text")
+        XCTAssertEqual(o.rows(in: [0], found: nil) { _ in true }.map(\.isFoldable), [false])
+    }
+
     func testRepeatedNameStaysWhenItSaysMore() {
         func ids(_ text: String, _ found: Set<Int>? = nil) -> [Int] {
             let o = Outline(text)

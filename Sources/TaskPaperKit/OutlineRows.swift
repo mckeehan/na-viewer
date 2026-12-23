@@ -14,10 +14,26 @@ public struct OutlineRow: Equatable {
 }
 
 extension Outline {
+    /// The lines the details panel shows as an item's note, with the item each belongs to. Lists leave them out.
+    /// Other notes, such as text above the first item or below a subtask, appear nowhere else and are not included.
+    public var noteOwners: [Int: Int] {
+        var owners: [Int: Int] = [:]
+        for item in items.dropLast() where item.type != .note && items[item.id + 1].type == .note {
+            for line in noteLines(of: item.id) { owners[line] = item.id }
+        }
+        return owners
+    }
+
+    /// A search's matches as they are listed: a match in an item's note counts as that item.
+    public func listed(_ matches: some Sequence<Int>) -> Set<Int> {
+        let owners = noteOwners
+        return Set(matches.map { owners[$0] ?? $0 })
+    }
+
     /// - Parameters:
     ///   - scope: The lines to consider, in order.
     ///   - found: The matches of a search, listed with the projects they are in. Nil lists everything.
-    ///   - heading: The name already shown above these lines. A top-level project that only repeats it is left out.
+    ///   - heading: The name already shown above these lines. A top-level project that only repeats it is left out, unless it has a note to point out.
     public func rows(in scope: [Int], found: Set<Int>?, heading: String? = nil, isCollapsed: (Int) -> Bool) -> [OutlineRow] {
         var shown = Set(scope)
         if let found { shown.formIntersection(found.union(found.flatMap(ancestors(of:)))) }
@@ -27,7 +43,8 @@ extension Outline {
 
         let repeated = Set(ids.filter { id in
             guard let heading, items[id].type == .project, items[id].parent == nil, items[id].tags.isEmpty,
-                  Self.simplified(items[id].title) == Self.simplified(heading), found?.contains(id) != true else { return false }
+                  Self.simplified(items[id].title) == Self.simplified(heading), found?.contains(id) != true,
+                  found != nil || noteLines(of: id).isEmpty else { return false }
             // Its own tasks would seem to belong to the project above, so then it is only left out at the top.
             return id == ids.first || !items[id].children.contains { shown.contains($0) && items[$0].type != .project }
         })
