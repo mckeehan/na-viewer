@@ -75,6 +75,8 @@ Turn on **Let paired devices use NA Viewer** in Settings > Phone. The page is th
 - Without a key, nothing but the empty page is served. With one, only the todo files na knows can be read or changed.
 - NA Viewer has to be running and the Mac awake. While this is on, closing the window doesn't quit the app.
 - An item that changed on the Mac since the phone loaded it isn't overwritten; the phone says so and shows it as it is now.
+- Without a connection, the phone shows the lists as they last were, and keeps what you add until the app is open and the Mac answers. Changing or finishing an item needs the Mac. Opening the app itself offline needs an `https` address.
+- That copy stays on the phone, unencrypted by NA Viewer. Removing the device erases it the next time the phone reaches the Mac.
 
 ### API
 
@@ -86,6 +88,7 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 | `GET /api/home` | The lists, files and projects, with counts. |
 | `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. |
 | `GET /api/forecast` | What is past due, and the next 28 days. |
-| `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`. |
+| `GET /api/everything` | All of the above at once, for a copy to use offline. |
+| `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`, and an `id` of your own: sending the same one again adds nothing. |
 | `POST /api/change` | `{file, line, text}` as the item was given, and one of `title`, `note`, `state`, `due`, `defer`, `priority`, `isFlagged`, `isToday`, `isNext`, `project`, `subtask`. |
 | `POST /api/undo` | `{change}`, the id an addition or change gave, while it is the latest. |

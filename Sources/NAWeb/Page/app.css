@@ -15,6 +15,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 48px; padding: env(safe-area-inset-top) 16px 0; background: var(--bar); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 #top h1 { margin: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #back { width: 44px; height: 44px; margin-left: -14px; font-size: 34px; line-height: 1; color: var(--tint); }
+#note { display: block; width: 100%; padding: 9px 16px; background: var(--line); font-size: 15px; text-align: center; }
+.wait { padding: 12px 14px; overflow-wrap: anywhere; }
+.wait .row { margin-top: 10px; }
 main { max-width: 720px; margin: 0 auto; padding: 8px 12px calc(150px + env(safe-area-inset-bottom)); }
 h2 { margin: 22px 6px 6px; font-size: 15px; font-weight: 600; color: var(--dim); }
 h2 small { font-weight: 400; margin-left: 6px; }

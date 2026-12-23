@@ -8,12 +8,15 @@ import TaskPaperKit
 final class WebServer {
     static let setting = "webAccess", portSetting = "webPort", networkSetting = "webFromNetwork"
     static let usualPort = 8470
-    private static let devicesKey = "webDevices"
+    private static let devicesKey = "webDevices", additionsKey = "webAdditions"
 
     enum Status: Equatable { case off, starting, on(port: Int), failed(String) }
     private(set) var status = Status.off
     private(set) var devices: [Device] {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(devices), forKey: Self.devicesKey) }
+    }
+    @ObservationIgnored private var additions: Additions {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(additions), forKey: Self.additionsKey) }
     }
     /// The code on screen while a device is being paired.
     private(set) var pairing: PairingCode?
@@ -27,6 +30,7 @@ final class WebServer {
     init(library: Library, sidebar: SidebarStore) {
         (self.library, self.sidebar) = (library, sidebar)
         devices = UserDefaults.standard.data(forKey: Self.devicesKey).flatMap { try? JSONDecoder().decode([Device].self, from: $0) } ?? []
+        additions = UserDefaults.standard.data(forKey: Self.additionsKey).flatMap { try? JSONDecoder().decode(Additions.self, from: $0) } ?? Additions()
         restart()
     }
 
@@ -161,6 +165,7 @@ final class WebServer {
             library.refresh()
             switch (request.method, request.path) {
             case ("GET", "/api/home"): return .json(home)
+            case ("GET", "/api/everything"): return .json(try everything)
             case ("GET", "/api/list"): return .json(try list(request.query))
             case ("GET", "/api/forecast"): return .json(forecast)
             case ("POST", "/api/add"): return .json(try await add(try request.json(WebAddition.self)))
@@ -257,9 +262,20 @@ final class WebServer {
         return List(title: title, empty: empty, count: count, sections: sections)
     }
 
+    /// What a device keeps, to show when the Mac can't be reached.
+    private struct Everything: Encodable { let home: Home, views: [String: List], files: [String: List], forecast: Forecast }
+
+    private var everything: Everything {
+        get throws {
+            let home = home
+            return Everything(home: home, views: Dictionary(try home.views.map { ($0.id, try list(["view": $0.id])) }, uniquingKeysWith: { a, _ in a }),
+                              files: Dictionary(try home.files.map { ($0.file, try list(["file": $0.file])) }, uniquingKeysWith: { a, _ in a }), forecast: forecast)
+        }
+    }
+
     private struct Forecast: Encodable {
         struct Entry: Encodable { let reason: String, item: WebItem }
-        struct Day: Encodable { let title: String, date: String, items: [Entry] }
+        struct Day: Encodable { let title: String, date: String, day: String?, items: [Entry] }
         let days: [Day], later: Int
     }
 
@@ -268,7 +284,7 @@ final class WebServer {
         return Forecast(days: found.days.filter { !$0.entries.isEmpty }.map { day in
             let isNear = day.date.map { Calendar.current.isDateInToday($0) || Calendar.current.isDateInTomorrow($0) } ?? false
             return .init(title: day.date.map { isNear ? TagDate($0, hasTime: false).relative(to: library.now) : $0.formatted(.dateTime.weekday(.wide)) } ?? "Past Due",
-                         date: day.date?.formatted(.dateTime.month().day()) ?? "",
+                         date: day.date?.formatted(.dateTime.month().day()) ?? "", day: day.date.map { TagDate($0, hasTime: false).text },
                   items: day.entries.map { .init(reason: "\($0.reason)", item: web(files[$0.file].outline.items[$0.item], files[$0.file])) })
         }, later: found.later)
     }
@@ -294,8 +310,14 @@ final class WebServer {
 
     private func add(_ addition: WebAddition) async throws -> Done {
         try await library.whenFree()
+        if let id = addition.id {
+            guard (1...64).contains(id.count) else { throw HTTPResponse.problem(400, "That id is too long.") }
+            if additions.has(id) { return Done(summary: "Already added", change: nil, item: nil) }
+        }
         let file = try file(addition.file)
-        return done(try await library.make(try addition.edit(in: file.outline), on: file.url), nil)
+        let change = try await library.make(try addition.edit(in: file.outline), on: file.url)
+        if let id = addition.id { additions.add(id) }
+        return done(change, nil)
     }
 
     private func change(_ change: WebChange) async throws -> Done {

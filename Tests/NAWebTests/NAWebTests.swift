@@ -116,6 +116,21 @@ final class MessageTests: XCTestCase {
         XCTAssertEqual(status(#"{"file":"f","line":-1,"text":"- gone","state":"done"}"#), 409)
     }
 
+    func testAdditionsAreRemembered() throws {
+        var additions = Additions()
+        for n in 0..<600 { additions.add("\(n)") }
+        additions = try JSONDecoder().decode(Additions.self, from: JSONEncoder().encode(additions))
+        XCTAssertTrue(additions.has("599"))
+        XCTAssertTrue(additions.has("100"))
+        XCTAssertFalse(additions.has("99"))
+    }
+
+    func testTheWorkerNamesItsVersion() throws {
+        let worker = String(decoding: try WebPage.file("/worker.js", icon: { _ in nil }).body, as: UTF8.self)
+        XCTAssertNotNil(worker.range(of: "^const version = '[0-9a-f]{16}'\n", options: .regularExpression))
+        XCTAssertThrowsError(try WebPage.file("/worker", icon: { _ in nil }))
+    }
+
     func testAdding() throws {
         XCTAssertTrue(try add(#"{"file":"f","text":"call Sam"}"#).hasPrefix("Inbox:\n\t- call Sam @na\n"))
         XCTAssertTrue(try add(#"{"file":"f","text":"weed","project":"Home:Garden","due":"tomorrow","isToday":true}"#).contains("\t\t- dig\n\t\t- weed @due(2026-12-24) @today @na\n"))

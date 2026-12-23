@@ -80,7 +80,7 @@ public struct HTTPResponse: Error, Equatable {
             "Content-Type: \(type)" + (type.hasPrefix("text/") || type.hasSuffix("json") ? "; charset=utf-8" : ""),
             "Content-Length: \(body.count)",
             "Cache-Control: \(type == "application/json" ? "no-store" : "no-cache")",
-            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
             "X-Content-Type-Options: nosniff",
             "Referrer-Policy: no-referrer",
             "Connection: close",

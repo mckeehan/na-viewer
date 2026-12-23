@@ -65,6 +65,8 @@ public struct WebAddition: Decodable {
     let project: String?
     let due: String?
     let isToday: Bool?, isFlagged: Bool?
+    /// Made up by the device, the same each time it sends this addition, so that it is only made once.
+    public let id: String?
 
     public func edit(in outline: Outline, now: Date = Date()) throws -> Edit {
         guard !text.allSatisfy(\.isWhitespace) else { throw EditError("Type something to add.") }
@@ -137,4 +139,16 @@ public struct WebChange: Decodable {
         guard let project = outline.projects.first(where: { outline.naPath(of: $0.id) == path && !outline.isRecord($0.id) }) else { throw EditError("The project \(path) is no longer there.") }
         return project
     }
+}
+
+/// The additions made lately, by id. A device that never got the answer sends them again.
+public struct Additions: Codable, Equatable {
+    private var ids: [String] = []
+    static let limit = 500
+
+    public init() {}
+
+    public func has(_ id: String) -> Bool { ids.contains(id) }
+
+    public mutating func add(_ id: String) { ids = (ids + [id]).suffix(Self.limit) }
 }
