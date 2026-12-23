@@ -4,6 +4,9 @@ import TaskPaperKit
 struct ContentView: View {
     let library: Library
     let sidebar: SidebarStore
+    let reminders: Reminders
+    @AppStorage(Reminders.setting) private var reminds = false
+    @AppStorage(Reminders.dayTime) private var reminderTime = Reminders.usualDayTime
     @AppStorage("selectedView") private var selectedView = ContentView.todos
     @AppStorage("selectedFile") private var selectedFile = ContentView.allFiles
     @State private var query = ""
@@ -93,10 +96,33 @@ struct ContentView: View {
         .onChange(of: selectedView) { selection = nil; reviewing = nil }
         .onChange(of: selectedFile) { selection = nil; focus = nil; query = isAll ? Filters.next : "" }
         .onChange(of: view?.id) { viewQuery = "" }
+        .onChange(of: ReminderKey(files: library.files, isOn: reminds, time: reminderTime, day: Calendar.current.startOfDay(for: library.now)), initial: true) { _, key in
+            reminders.sync(key.files, isOn: key.isOn, dayTime: key.time)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Notifications may have been allowed in System Settings meanwhile.
+            if reminders.isDenied { reminders.sync(library.files, isOn: reminds, dayTime: reminderTime) }
+        }
+        .onChange(of: reminders.opened, initial: true) { _, info in
+            guard let info else { return }
+            reminders.opened = nil
+            show(info)
+        }
         .onAppear {
             if !isAll, !library.files.contains(where: { $0.url.path == selectedFile }) { selectedFile = Self.allFiles }
             if isAll { query = Filters.next }
         }
+    }
+
+    private struct ReminderKey: Equatable { let files: [TodoFile], isOn: Bool, time: Int, day: Date }
+
+    /// Goes to Today, where whatever a reminder was about is listed, and opens its details if it was about one thing.
+    private func show(_ info: [String: String]) {
+        if let today = sidebar.rows(library.savedSearches).first(where: { $0.problem == nil && $0.defaultTitle == ActionView.today.title }) { selectedView = today.id }
+        guard let path = info["file"], let text = info["text"], let file = library.files.first(where: { $0.url.path == path }),
+              let item = file.outline.items.first(where: { $0.text == text }) else { return }
+        // Changing the view clears the selection first.
+        DispatchQueue.main.async { selection = Selection(file: file.url, ref: ItemRef(item, in: file.outline)) }
     }
 
     private func document(_ view: ActionView) -> some View {

@@ -5,11 +5,12 @@ struct NAViewerApp: App {
     @State private var library = Library()
     @State private var themes = ThemeStore()
     @State private var sidebar = SidebarStore()
+    @State private var reminders = Reminders()
     @AppStorage("fontSize") private var fontSize = 14.0
 
     var body: some Scene {
         Window("NA Viewer", id: "main") {
-            ContentView(library: library, sidebar: sidebar)
+            ContentView(library: library, sidebar: sidebar, reminders: reminders)
                 .themed(themes.current)
                 .frame(minWidth: 860, minHeight: 400)
         }
@@ -23,6 +24,6 @@ struct NAViewerApp: App {
             }
             ItemCommands()
         }
-        Settings { SettingsView(themes: themes, sidebar: sidebar, library: library) }
+        Settings { SettingsView(themes: themes, sidebar: sidebar, library: library, reminders: reminders) }
     }
 }
