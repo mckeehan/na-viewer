@@ -21,6 +21,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Forecast shows your calendar events beside the actions due each day. They are only read.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>local.na-viewer.search</string>
@@ -28,5 +29,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></array>
 </dict></plist>
 PLIST
-codesign --force --sign - "$APP"
+# macOS ties permissions such as calendar access to the signature. A certificate keeps it the same from build to build;
+# without one ("-") macOS asks again after each. SIGN_IDENTITY overrides the choice.
+IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/"Apple Development:/ { print $2; exit }')}"
+codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP"
