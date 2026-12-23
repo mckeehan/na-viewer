@@ -50,6 +50,15 @@ final class Library {
         let doing: DoingUndo?
         /// The line this change finished, so unchecking it straight away can undo it exactly.
         let finished: Int?
+        /// The step to offer as the next action, when this change closed the last one in its project.
+        var following: Item?
+    }
+
+    /// The step after the action just closed, while it is still as it was then.
+    var following: (file: TodoFile, item: Item)? {
+        guard let change = lastChange, let next = change.following, let file = files.first(where: { $0.url == change.url }),
+              file.outline.items.indices.contains(next.id), file.outline.items[next.id].text == next.text else { return nil }
+        return (file, next)
     }
 
     /// na records each todo file it has seen here, one path per line.
@@ -116,7 +125,8 @@ final class Library {
             try Self.write(after, to: url)
             var finished: Int?
             if case .finish(let item) = edit { finished = item.id }
-            lastChange = Change(url: url, before: before, after: after, summary: Self.summary(edit) + note, doing: undo, finished: finished)
+            lastChange = Change(url: url, before: before, after: after, summary: Self.summary(edit) + note, doing: undo, finished: finished,
+                                following: edit.closes.flatMap { Outline(String(decoding: after, as: UTF8.self)).following($0.id) })
             refresh()
         } catch {
             if let undo { await Self.revert(undo, for: url) }
@@ -191,6 +201,7 @@ final class Library {
         case .status(let i, .done, _): return "Finished “\(i.plainTitle)”\(comesBack(i))"
         case .status(let i, let state, _): return "Marked “\(i.plainTitle)” \(state.name.lowercased())"
         case .rename(let i, _): return "Renamed “\(i.plainTitle)”"
+        case .tag(let i, "na", _) where i.tag("na") == nil: return "Made “\(i.plainTitle)” a next action"
         case .tag(let i, let name, let value):
             return i.tag(name) == nil ? "Added \(TagInput.text(name, value)) to “\(i.plainTitle)”" : "Changed @\(name) on “\(i.plainTitle)”"
         case .untag(let i, let name): return "Removed @\(name) from “\(i.plainTitle)”"
@@ -289,6 +300,14 @@ extension Edit {
         switch self {
         case .finish(let item), .pause(let item): item
         case .status(let item, _, _) where item.isInProgress: item
+        default: nil
+        }
+    }
+
+    /// The item this edit finishes or cancels.
+    var closes: Item? {
+        switch self {
+        case .finish(let item), .status(let item, .done, _), .status(let item, .cancelled, _): item
         default: nil
         }
     }

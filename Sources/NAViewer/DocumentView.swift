@@ -220,6 +220,18 @@ struct ChangeBar: View {
                 .padding(.vertical, 6)
         } else if let change = library.lastChange {
             Divider()
+            if let (file, item) = library.following {
+                HStack {
+                    Image(systemName: "arrow.right.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("Next step: “\(item.plainTitle)”").lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Make Next Action") { Task { await library.perform(.tag(item, "na", value: nil), on: file.url) } }
+                        .keyboardShortcut("n", modifiers: [.command, .shift])
+                        .help("Tag it @na, since its project has no next action left (⇧⌘N)")
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+            }
             HStack {
                 Text(change.summary).lineLimit(1).truncationMode(.middle)
                 Spacer()
