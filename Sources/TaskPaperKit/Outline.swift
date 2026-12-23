@@ -42,6 +42,8 @@ public struct SavedSearch: Identifiable, Equatable {
 public struct Outline {
     public private(set) var items: [Item] = []
     public private(set) var roots: [Int] = []
+    /// The line that keeps each project's reviews and status, for those that have one.
+    private(set) var records: [Int: Int] = [:]
 
     public init(_ source: String) {
         var stack: [Int] = []
@@ -84,6 +86,8 @@ public struct Outline {
             if let p = item.parent { items[p].children.append(n) } else { roots.append(n) }
             stack.append(n)
         }
+        let kept = reviewLines
+        if !kept.isEmpty { for project in projects { records[project.id] = kept[naPath(of: project.id)]?.id } }
     }
 
     public func ancestors(of id: Int) -> [Int] {
@@ -111,7 +115,7 @@ public struct Outline {
     }
 
     /// Tags that only keep records: searches and project reviews.
-    public static let recordTags: Set = ["search", "review", "reviewed"]
+    public static let recordTags: Set = ["search", "review", "reviewed", "onhold", "deferuntil"]
 
     /// Tag names with the number of items using each, `recordTags` excluded.
     public var tagCounts: [(name: String, count: Int)] {

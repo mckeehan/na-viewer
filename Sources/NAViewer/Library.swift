@@ -253,6 +253,9 @@ final class Library {
         case .several(let edits): return "Changed \(edits.count) items"
         case .review(let p, _, .some): return "Reviewed \(p.words)"
         case .review(let p, _, nil): return "Changed how often \(p.words) is reviewed"
+        case .setStatus(let p, let status):
+            if status.isOnHold { return "\(p.words) is on hold" + (status.until.map { ", deferred until \($0.midSentence)" } ?? "") }
+            return status.until.map { "Deferred \(p.words) until \($0.midSentence)" } ?? "\(p.words) is active"
         case .place(let i, _, _): return "Moved “\(i.plainTitle)”"
         case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }

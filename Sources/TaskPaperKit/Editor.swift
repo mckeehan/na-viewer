@@ -48,6 +48,8 @@ public enum Edit {
     case place(Item, Place, Item)
     /// Records that a project was reviewed, or how often to review it. Nil leaves either as it is; an empty rule goes back to the usual.
     case review(Item, every: String? = nil, reviewed: Date? = nil)
+    /// Puts a project on hold, defers it, or makes it active again.
+    case setStatus(Item, ProjectStatus)
 
     public func apply(to source: String, now: Date = Date()) throws -> String {
         // Swift treats CRLF as one character, so edit with plain newlines and put CRLF back.
@@ -154,6 +156,9 @@ public enum Edit {
         case .several(let edits):
             // From the bottom up, so that adding or removing lines leaves the items still to come where they were.
             return try edits.sorted { ($0.item?.id ?? 0) > ($1.item?.id ?? 0) }.reduce(source) { try $1.apply(to: $0, now: now) }
+        case .setStatus(let project, let status):
+            try Self.check(project, lines)
+            try Self.setStatus(project, status, in: &lines)
         case .review(let project, let every, let reviewed):
             try Self.check(project, lines)
             try Self.review(project, every: every, reviewed: reviewed, in: &lines)
@@ -188,7 +193,7 @@ public enum Edit {
     public var item: Item? {
         switch self {
         case .start(let i, _), .finish(let i), .makeNext(let i), .pause(let i), .reopen(let i), .status(let i, _, _), .rename(let i, _), .tag(let i, _, _),
-             .untag(let i, _), .note(let i, _), .move(let i, _), .delete(let i), .place(let i, _, _), .review(let i, _, _), .addSubtask(_, let i): i
+             .untag(let i, _), .note(let i, _), .move(let i, _), .delete(let i), .place(let i, _, _), .review(let i, _, _), .setStatus(let i, _), .addSubtask(_, let i): i
         case .add, .addProject, .moveAll, .several: nil
         }
     }

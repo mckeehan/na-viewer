@@ -108,6 +108,13 @@ struct ReviewView: View {
                 Task { await library.perform(.review(row.project, every: rule), on: row.file.url) }
             }
             .fixedSize()
+            let status = row.file.outline.status(of: row.review.project)
+            Button(status.isOnHold ? "Make Active" : "Put on Hold") {
+                chosen = row.id
+                Task { await library.perform(.setStatus(row.project, ProjectStatus(isOnHold: !status.isOnHold, until: status.until)), on: row.file.url) }
+            }
+            .fixedSize()
+            .help(status.isOnHold ? "Show its actions in Next Actions and the other lists again" : "Keep its actions out of Next Actions and the other lists")
             Button("Mark Reviewed") { reviewed(row, rows) }
                 .keyboardShortcut("r")
                 .help("Record today as the last review and go to the next project (⌘R)")
@@ -154,7 +161,7 @@ struct StepLabel: View {
         case .missing: Label("No next action", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             .help("It has actions to do, but none is tagged @na. Right-click one and choose Make Next Action.")
         case .later(let date): Label("Deferred until " + TagDate(date, hasTime: false).midSentence, systemImage: "hourglass").foregroundStyle(.secondary)
-        case .onHold: Label("Everything is on hold", systemImage: "pause.circle").foregroundStyle(.secondary)
+        case .onHold: Label("On hold", systemImage: "pause.circle").foregroundStyle(.secondary)
         case .empty: Label("Nothing left to do", systemImage: "checkmark.circle").foregroundStyle(.secondary)
         }
     }

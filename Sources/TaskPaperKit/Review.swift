@@ -8,7 +8,7 @@ public enum NextStep: Equatable {
     case missing
     /// Everything left is deferred, the first until this date.
     case later(Date)
-    /// Everything left is waiting or maybe.
+    /// The project is on hold, or everything left is waiting or maybe.
     case onHold
     /// Nothing is left to do.
     case empty
@@ -80,33 +80,54 @@ extension Outline {
     }
 
     private func step(_ open: [Item], usesNa: Bool, now: Date) -> NextStep {
-        guard !open.isEmpty else { return .empty }
+        guard let first = open.first else { return .empty }
+        if let project = project(containing: first.id), holder(of: project.id) != nil { return .onHold }
         let active = open.filter { $0.state == .open || $0.state == .inProgress }
         let available = active.filter { !isDeferred($0.id, now: now) }
         let next = available.filter { !usesNa || $0.tag("na") != nil || $0.state == .inProgress }
         if !next.isEmpty { return .ready(next.count) }
         if !available.isEmpty { return .missing }
         // A project's own date can hold back its tasks, so look at both.
-        let dates = active.compactMap { item in ([item.id] + ancestors(of: item.id)).compactMap { items[$0].deferred?.date }.max() }
+        let dates = active.compactMap { item in ([item.id] + ancestors(of: item.id)).compactMap { deferral(of: $0)?.date }.max() }
         return dates.min().map(NextStep.later) ?? .onHold
     }
 }
 
 extension Edit {
     static func review(_ project: Item, every: String?, reviewed: Date?, in lines: inout [String]) throws {
+        try record(project, in: &lines) { tags in
+            if let every { tags["review"] = every.isEmpty ? nil : TagInput.text("review", every) }
+            if let reviewed { tags["reviewed"] = TagInput.text("reviewed", String(stamp(reviewed).prefix(10))) }
+        }
+    }
+
+    static func setStatus(_ project: Item, _ status: ProjectStatus, in lines: inout [String]) throws {
+        try record(project, in: &lines) { tags in
+            tags["onhold"] = status.isOnHold ? "@onhold" : nil
+            tags["deferuntil"] = status.until.map { TagInput.text("deferuntil", $0.text) }
+        }
+        // It is kept in one place, and na does better without tags here. The line may have moved if the section is above.
+        guard project.tags.contains(where: { ProjectStatus.ownTags.contains($0.name) }),
+              let now = lines[...].indices.filter({ lines[$0].trimmingCharacters(in: .whitespaces) == project.text }).min(by: { abs($0 - project.id) < abs($1 - project.id) }) else { return }
+        lines[now] = removing(ProjectStatus.ownTags, from: project, line: lines[now])
+    }
+
+    /// Changes the tags kept for a project, creating or removing its line as needed.
+    private static func record(_ project: Item, in lines: inout [String], _ change: (inout [String: String]) -> Void) throws {
         let outline = Outline(lines.joined(separator: "\n"))
-        guard project.type == .project else { throw EditError("Only projects are reviewed.") }
+        guard project.type == .project else { throw EditError("Only projects have reviews and a status.") }
         let path = outline.naPath(of: project.id)
         let old = outline.reviewLines[path]
-        let rule = every ?? old?.tag("review")?.value
-        let date = reviewed.map { String(stamp($0).prefix(10)) } ?? old?.tag("reviewed")?.value
-        let tags = [rule.flatMap { $0.isEmpty ? nil : TagInput.text("review", $0) }, date.map { TagInput.text("reviewed", $0) }].compactMap { $0 }
+        let before = Dictionary((old?.tags ?? []).map { ($0.name, String(old!.text[$0.range])) }, uniquingKeysWith: { a, _ in a })
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        let order = ["review", "reviewed", "onhold", "deferuntil"]
+        let tags = after.sorted { (order.firstIndex(of: $0.key) ?? order.count, $0.key) < (order.firstIndex(of: $1.key) ?? order.count, $1.key) }.map(\.value)
         let line = ([path] + tags).joined(separator: " ")
 
         if let old {
             if tags.isEmpty { lines.remove(at: old.id) } else { lines[old.id] = indentation(lines[old.id]) + line }
-        } else if tags.isEmpty {
-            return
         } else if let section = outline.projects.first(where: { $0.title == Outline.reviewSection }) {
             let last = section.children.last
             lines.insert((last.map { indentation(lines[$0]) } ?? "\t") + line, at: (last ?? section.id) + 1)

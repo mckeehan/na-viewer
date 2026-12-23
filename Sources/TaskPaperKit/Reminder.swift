@@ -26,7 +26,7 @@ public struct Reminder: Equatable, Identifiable {
         var moments: [Moment: [Entry]] = [:]
         for (url, outline) in files {
             for item in outline.items where item.type != .note {
-                guard let due = item.due, outline.isLive(item.id) else { continue }
+                guard let due = item.due, outline.isLive(item.id), outline.holder(of: item.id) == nil else { continue }
                 let date = due.hasTime ? due.date : Calendar.current.date(bySettingHour: dayTime / 60, minute: dayTime % 60, second: 0, of: due.date) ?? due.date
                 moments[Moment(date: date, hasTime: due.hasTime), default: []].append(Entry(file: url, text: item.text, words: item.words))
             }

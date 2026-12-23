@@ -9,7 +9,7 @@ extension Outline {
     /// Subtasks come before the task they belong to. After the last task, it is the first one passed over.
     public func following(_ id: Int) -> Item? {
         let closed = items[id]
-        guard closed.type == .task, closed.state == .done || closed.state == .cancelled, let project = project(containing: id) else { return nil }
+        guard closed.type == .task, closed.state == .done || closed.state == .cancelled, holder(of: id) == nil, let project = project(containing: id) else { return nil }
         let type = project.tag("projecttype")?.value.flatMap { ProjectType(rawValue: $0.lowercased()) }
         guard type == .sequential || (type == nil && closed.tag("na") != nil) else { return nil }
 

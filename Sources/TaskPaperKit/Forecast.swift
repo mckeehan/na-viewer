@@ -40,7 +40,7 @@ public struct ForecastDay: Equatable {
             return ahead + 1
         }
         for (file, outline) in outlines.enumerated() {
-            for item in outline.items where item.type != .note && (item.due != nil || item.deferred != nil || item.isToday) && outline.isLive(item.id) {
+            for item in outline.items where item.type != .note && (item.due != nil || outline.deferral(of: item.id) != nil || item.isToday) && outline.isLive(item.id) && outline.holder(of: item.id) == nil {
                 var listed = Set<Int>()
                 func add(_ day: Int, _ reason: Reason, _ date: TagDate?) {
                     guard listed.insert(day).inserted else { return }
@@ -51,7 +51,7 @@ public struct ForecastDay: Equatable {
                 }
                 // Past due says more than today does.
                 if item.isToday, !listed.contains(0) { add(1, .today, nil) }
-                if let deferred = item.deferred, let day = index(deferred.date) { add(day, .available, deferred) }
+                if let deferred = outline.deferral(of: item.id), let day = index(deferred.date) { add(day, .available, deferred) }
             }
         }
         for i in days.indices {

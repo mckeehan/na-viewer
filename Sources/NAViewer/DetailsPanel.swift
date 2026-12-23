@@ -31,9 +31,13 @@ struct DetailsPanel: View {
                     RepeatRow(item: item, error: { library.error = $0 }) { rule in update { set("repeat", rule, on: $0) } }
                     Divider()
                     project
-                } else if let review = file.outline.reviews(every: usual.isEmpty ? nil : usual, now: library.now).first(where: { $0.project == item.id }) {
+                } else if item.type == .project, file.outline.isLive(item.id), !file.outline.isRecord(item.id) {
                     Divider()
-                    ReviewRow(review: review) { every, date in update { .review($0, every: every, reviewed: date) } }.disabled(library.isBusy)
+                    ProjectStatusRow(outline: file.outline, project: item, error: { library.error = $0 }) { status in update { .setStatus($0, status) } }.disabled(library.isBusy)
+                    if let review = file.outline.reviews(every: usual.isEmpty ? nil : usual, now: library.now).first(where: { $0.project == item.id }) {
+                        Divider()
+                        ReviewRow(review: review) { every, date in update { .review($0, every: every, reviewed: date) } }.disabled(library.isBusy)
+                    }
                 }
                 Divider()
                 tags

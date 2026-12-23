@@ -7,7 +7,7 @@ public struct QueryError: Error, Equatable, LocalizedError {
 
 /// A TaskPaper 3 search: predicates, `/` paths, axes, slices and set operations.
 ///
-/// `@deferred` finds items put off until later; see `Outline.isDeferred`.
+/// `@deferred` finds items put off until later, see `Outline.isDeferred`, and `@onhold` those in a project on hold.
 ///
 /// Three intentional differences from TaskPaper, so filters written for na give useful results:
 /// - `project = "X"` (`project` followed by a relation) matches everything inside project X.
@@ -408,6 +408,8 @@ private struct Evaluator {
         case "text": return item.text
         case "type": return item.type.rawValue
         case "id": return String(item.id)
+        case "onhold" where outline.isRecord(item.id): return nil
+        case "onhold" where item.type != .note && outline.holder(of: item.id) != nil: return ""
         case "deferred" where item.tag(name) == nil: return outline.isDeferred(item.id, now: dates.now) ? "" : nil
         default: return item.tag(name).map { $0.value ?? "" }
         }

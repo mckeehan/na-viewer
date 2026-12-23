@@ -188,7 +188,7 @@ struct ForecastView: View {
                            selection = library.selecting(item, in: file, from: selection, listed: listed, keys: extending ? NSEvent.modifierFlags : [])
                        },
                        perform: { edit in Task { await library.perform(edit, on: file.url) } },
-                       place: place(entry, file))
+                       place: place(entry, file), status: outline.shownStatus(of: item))
             .disabled(library.isBusy)
     }
 

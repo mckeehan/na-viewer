@@ -53,7 +53,7 @@ struct ActionView: Identifiable, Hashable, Codable {
         ActionView(id: "flagged", title: "Flagged", icon: "flag.fill", tint: .orange, query: Filters.withDeferred(Filters.flagged),
                    emptyTitle: "Nothing Flagged", emptyMessage: "Actions tagged @flagged appear here until they are done.", hidesDeferred: true),
         ActionView(id: "deferred", title: "Deferred", icon: "hourglass", tint: .teal, query: Filters.deferred,
-                   emptyTitle: "Nothing Deferred", emptyMessage: "Actions with a @defer date still to come, or in a project with one, wait here."),
+                   emptyTitle: "Nothing Deferred", emptyMessage: "Actions with a @defer date still to come, or in a project that is deferred or on hold, wait here."),
         ActionView(id: "not-done", title: "Not Done", icon: "circle", tint: .gray, query: Filters.withDeferred(Filters.notDone),
                    emptyTitle: "Everything Is Done", emptyMessage: "Every action in your todo files is done, cancelled or deferred.", hidesDeferred: true),
         ActionView(id: "done", title: "Done", icon: "checkmark.circle", tint: .green, query: "@done",

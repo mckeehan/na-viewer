@@ -107,7 +107,8 @@ struct DocumentView: View {
                                     hasNote: !line.file.outline.noteLines(of: line.item.id).isEmpty && line.item.type != .note,
                                     isDeferred: line.file.outline.isDeferred(line.item.id, now: today),
                                     fold: fold(line), this: Selection(file: line.file.url, ref: ItemRef(line.item, in: line.file.outline)), isSelected: isSelected(line, selected), others: selection.count > 1 && isSelected(line, selected) ? selection : [], ask: { library.request = $0 },
-                                    select: { select(line, in: results, extending: $0) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
+                                    select: { select(line, in: results, extending: $0) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } },
+                                    status: line.file.outline.shownStatus(of: line.item))
                                 .modifier(Reorderable(item: line.item, file: line.file, hasItemsBelow: parents.contains(line.item.id), dragging: $dragging) { item, place in
                                     Task { await library.perform(.place(item, place, line.item), on: line.file.url) }
                                 })
@@ -271,6 +272,8 @@ struct RowView: View {
     let perform: (Edit) -> Void
     /// Where it is, for lists that don't show its project above it.
     var place: String?
+    /// Nil for anything but a project that can be set aside.
+    var status: ProjectStatus?
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -295,6 +298,7 @@ struct RowView: View {
             } else {
                 Text(ItemText.styled(item, theme: theme)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
                 if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
+                if let status { ProjectStatusMark(status: status, today: today) }
                 if let place { Text(place).font(.system(size: fontSize * 0.8)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 8) }
                 Spacer(minLength: 8)
                 if hasNote { noteButton }
@@ -326,6 +330,9 @@ struct RowView: View {
         if item.type == .task, !isClosed {
             let isNext = item.tag("na") != nil
             Button(isNext ? "Remove from Next Actions" : "Make Next Action") { perform(isNext ? .untag(item, "na") : .tag(item, "na", value: nil)) }
+        }
+        if let status {
+            Button(status.isOnHold ? "Make Active" : "Put on Hold") { perform(.setStatus(item, ProjectStatus(isOnHold: !status.isOnHold, until: status.until))) }
         }
         Button("Copy") {
             NSPasteboard.general.clearContents()
