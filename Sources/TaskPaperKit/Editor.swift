@@ -36,6 +36,14 @@ public enum Edit {
     case note(Item, String)
     /// Moves an item, with everything below it, to the end of a project's own items.
     case move(Item, to: Item)
+    case moveAll([Item], to: Item)
+    /// Removes an item, with everything below it.
+    case delete(Item)
+    /// Adds a project to another, or at the top level when `parent` is nil.
+    case addProject(String, in: Item?)
+    case addSubtask(String, to: Item)
+    /// The same kind of change to several items of a file: a status, tags or a deletion.
+    indirect case several([Edit])
     /// Moves a task, with its notes and subtasks, to a place relative to another task or a project.
     case place(Item, Place, Item)
     /// Records that a project was reviewed, or how often to review it. Nil leaves either as it is; an empty rule goes back to the usual.
@@ -130,19 +138,22 @@ public enum Edit {
         case .move(let item, let project):
             try Self.check(item, lines)
             try Self.check(project, lines)
-            let outline = Outline(lines.joined(separator: "\n"))
-            let end = outline.descendants(of: item.id).max() ?? item.id
-            let block = item.id...end
-            guard project.type == .project, !block.contains(project.id) else { throw EditError("An item can’t be moved into itself.") }
-            guard outline.items[item.id].parent != project.id else { return source }
-            var (at, indent) = Self.slot(.end, in: project, outline)
-            let old = Self.indentation(lines[item.id])
-            let moved = lines[block].map { line in
-                line.hasPrefix(old) && !line.allSatisfy(\.isWhitespace) ? String(repeating: "\t", count: indent) + line.dropFirst(old.count) : line
-            }
-            lines.removeSubrange(block)
-            if at > end { at -= moved.count }
-            lines.insert(contentsOf: moved, at: at)
+            try Self.move([item], to: project, in: &lines)
+        case .moveAll(let items, let project):
+            for item in items + [project] { try Self.check(item, lines) }
+            try Self.move(items, to: project, in: &lines)
+        case .delete(let item):
+            try Self.check(item, lines)
+            try Self.delete(item, from: &lines)
+        case .addProject(let name, let parent):
+            if let parent { try Self.check(parent, lines) }
+            try Self.addProject(name, in: parent, to: &lines)
+        case .addSubtask(let text, let task):
+            try Self.check(task, lines)
+            try Self.addSubtask(text, to: task, in: &lines)
+        case .several(let edits):
+            // From the bottom up, so that adding or removing lines leaves the items still to come where they were.
+            return try edits.sorted { ($0.item?.id ?? 0) > ($1.item?.id ?? 0) }.reduce(source) { try $1.apply(to: $0, now: now) }
         case .review(let project, let every, let reviewed):
             try Self.check(project, lines)
             try Self.review(project, every: every, reviewed: reviewed, in: &lines)
@@ -173,6 +184,15 @@ public enum Edit {
         return lines.joined(separator: crlf ? "\r\n" : "\n")
     }
 
+    /// The item that is changed, when it is only one.
+    public var item: Item? {
+        switch self {
+        case .start(let i, _), .finish(let i), .makeNext(let i), .pause(let i), .reopen(let i), .status(let i, _, _), .rename(let i, _), .tag(let i, _, _),
+             .untag(let i, _), .note(let i, _), .move(let i, _), .delete(let i), .place(let i, _, _), .review(let i, _, _), .addSubtask(_, let i): i
+        case .add, .addProject, .moveAll, .several: nil
+        }
+    }
+
     /// Refuses to touch a line that is no longer the one the user saw.
     private static func check(_ item: Item, _ lines: [String]) throws {
         guard lines.indices.contains(item.id), lines[item.id].trimmingCharacters(in: .whitespaces) == item.text else {
@@ -197,7 +217,7 @@ public enum Edit {
     }
 
     /// Where a new item goes in a project, and how far to indent it.
-    private static func slot(_ position: Position, in target: Item, _ outline: Outline) -> (at: Int, indent: Int) {
+    static func slot(_ position: Position, in target: Item, _ outline: Outline) -> (at: Int, indent: Int) {
         var at = target.id + 1
         var indent = target.indent + 1
         if position == .end {

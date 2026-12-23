@@ -6,7 +6,7 @@ struct ReviewView: View {
     let library: Library
     /// The project on screen. Nil shows the first one due.
     @Binding var chosen: Project?
-    @Binding var selection: Selection?
+    @Binding var selection: [Selection]
     @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
     @AppStorage("reviewListWidth") private var width = 260.0
 
@@ -57,7 +57,7 @@ struct ReviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onChange(of: current?.id) { selection = nil }
+        .onChange(of: current?.id) { selection = [] }
     }
 
     private func list(_ rows: [Row], _ current: Row?) -> some View {
@@ -132,7 +132,7 @@ struct ReviewView: View {
 private struct ReviewActions: View {
     let library: Library
     let row: ReviewView.Row
-    @Binding var selection: Selection?
+    @Binding var selection: [Selection]
     @State private var query = ""
 
     var body: some View {

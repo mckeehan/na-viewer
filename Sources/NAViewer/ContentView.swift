@@ -14,7 +14,7 @@ struct ContentView: View {
     /// What is typed into the search field of an action view. Kept apart so Todos is unchanged on return.
     @State private var viewQuery = ""
     @State private var adding = false
-    @State private var selection: Selection?
+    @State private var selection: [Selection] = []
     @AppStorage("detailsWidth") private var detailsWidth = 290.0
     @AppStorage("filterListWidth") private var filterListWidth = 210.0
 
@@ -66,10 +66,14 @@ struct ContentView: View {
             } else {
                 todos
             }
-            if let selection, let found = library.find(selection) {
+            if selection.count > 1 {
                 ColumnDivider(width: $detailsWidth, range: 250...460, resizesRight: true)
-                DetailsPanel(library: library, selection: selection, file: found.file, item: found.item) { self.selection = nil }
-                    .id(selection.id)
+                SeveralPanel(library: library, selections: selection) { selection = [] }
+                    .frame(width: detailsWidth)
+            } else if let one = selection.first, let found = library.find(one) {
+                ColumnDivider(width: $detailsWidth, range: 250...460, resizesRight: true)
+                DetailsPanel(library: library, selection: one, file: found.file, item: found.item) { selection = [] }
+                    .id(one.id)
                     .frame(width: detailsWidth)
             }
         }
@@ -87,14 +91,20 @@ struct ContentView: View {
         }
         .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
+        .modifier(Requests(library: library, files: files, selection: $selection))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
             if !isAll, files.isEmpty, view == nil, !isReview { selectedFile = Self.allFiles }
-            guard let current = selection else { return }
-            if let (file, item) = library.find(current) { selection?.ref = ItemRef(item, in: file.outline) } else { selection = nil }
+            selection = selection.compactMap { old in
+                library.find(old).map { file, item in
+                    var new = old
+                    new.ref = ItemRef(item, in: file.outline)
+                    return new
+                }
+            }
         }
-        .onChange(of: selectedView) { selection = nil; reviewing = nil }
-        .onChange(of: selectedFile) { selection = nil; focus = nil; query = isAll ? Filters.next : "" }
+        .onChange(of: selectedView) { selection = []; reviewing = nil }
+        .onChange(of: selectedFile) { selection = []; focus = nil; query = isAll ? Filters.next : "" }
         .onChange(of: view?.id) { viewQuery = "" }
         .onChange(of: ReminderKey(files: library.files, isOn: reminds, time: reminderTime, day: Calendar.current.startOfDay(for: library.now)), initial: true) { _, key in
             reminders.sync(key.files, isOn: key.isOn, dayTime: key.time)
@@ -122,7 +132,7 @@ struct ContentView: View {
         guard let path = info["file"], let text = info["text"], let file = library.files.first(where: { $0.url.path == path }),
               let item = file.outline.items.first(where: { $0.text == text }) else { return }
         // Changing the view clears the selection first.
-        DispatchQueue.main.async { selection = Selection(file: file.url, ref: ItemRef(item, in: file.outline)) }
+        DispatchQueue.main.async { selection = [Selection(file: file.url, ref: ItemRef(item, in: file.outline))] }
     }
 
     private func document(_ view: ActionView) -> some View {
@@ -149,7 +159,7 @@ struct ContentView: View {
                 FilePicker(library: library, selection: $selectedFile)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                FilterList(outlines: files.map(\.outline), now: library.now, isAll: isAll, query: $query, focus: $focus)
+                FilterList(outlines: files.map(\.outline), now: library.now, isAll: isAll, url: singleFile?.url, ask: { library.request = $0 }, query: $query, focus: $focus)
                     .scrollContentBackground(.hidden)
             }
             .background(SidebarBackground())
@@ -294,6 +304,9 @@ struct FilterList: View {
     let outlines: [Outline]
     let now: Date
     let isAll: Bool
+    /// The one file shown.
+    let url: URL?
+    let ask: (Request) -> Void
     @Binding var query: String
     @Binding var focus: String?
 
@@ -334,6 +347,7 @@ struct FilterList: View {
                         Text(p.title)
                             .lineLimit(1)
                             .padding(.leading, CGFloat(depth(p.id, in: outline)) * 12)
+                            .contextMenu { projectMenu(p, outline) }
                             .tag(Row.project(outline.path(of: p.id)))
                     }
                 } header: { SidebarHeading("Projects") }
@@ -351,6 +365,16 @@ struct FilterList: View {
             }
         }
         .listStyle(.sidebar)
+    }
+
+    @ViewBuilder private func projectMenu(_ project: Item, _ outline: Outline) -> some View {
+        if let url {
+            let this = Selection(file: url, ref: ItemRef(project, in: outline))
+            Button("New Project…") { ask(.project(nil)) }
+            Button("New Project Inside…") { ask(.project(this)) }
+            Divider()
+            Button("Delete…") { ask(.delete([this])) }
+        }
     }
 
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {

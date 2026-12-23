@@ -10,7 +10,7 @@ struct DocumentView: View {
     let view: ActionView?
     @Binding var query: String
     @Binding var focus: String?
-    @Binding var selection: Selection?
+    @Binding var selection: [Selection]
     @FocusState private var searching: Bool
     private var today: Date { library.now }
     @State private var dragging: DraggedItem?
@@ -88,7 +88,7 @@ struct DocumentView: View {
     var body: some View {
         let results = results
         let baseIndent = focused?.indent ?? 0
-        let selected = selection.flatMap(library.find)
+        let selected = library.found(selection)
         VStack(spacing: 0) {
             searchBar(results)
             Divider()
@@ -106,8 +106,8 @@ struct DocumentView: View {
                                     indent: max(0, line.row.indent - baseIndent), fontSize: fontSize, today: today,
                                     hasNote: !line.file.outline.noteLines(of: line.item.id).isEmpty && line.item.type != .note,
                                     isDeferred: line.file.outline.isDeferred(line.item.id, now: today),
-                                    fold: fold(line), isSelected: selected.map { $0.item.id == line.item.id && $0.file.url == line.file.url } ?? false,
-                                    select: { select(line) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
+                                    fold: fold(line), this: Selection(file: line.file.url, ref: ItemRef(line.item, in: line.file.outline)), isSelected: isSelected(line, selected), others: selection.count > 1 && isSelected(line, selected) ? selection : [], ask: { library.request = $0 },
+                                    select: { select(line, in: results, extending: $0) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
                                 .modifier(Reorderable(item: line.item, file: line.file, hasItemsBelow: parents.contains(line.item.id), dragging: $dragging) { item, place in
                                     Task { await library.perform(.place(item, place, line.item), on: line.file.url) }
                                 })
@@ -155,17 +155,36 @@ struct DocumentView: View {
     }
 
     /// A note belongs to the item above it, so clicking one selects that item.
-    private func select(_ line: Line) {
+    private func select(_ line: Line, in results: Results, extending: Bool) {
         searching = false
         let outline = line.file.outline
         guard let item = ([line.item.id] + outline.ancestors(of: line.item.id)).map({ outline.items[$0] }).first(where: { $0.type != .note }) else { return }
-        if let selection, let current = library.find(selection), current.file.url == line.file.url, current.item.id == item.id { return }
-        selection = Selection(file: line.file.url, ref: ItemRef(item, in: outline))
+        func isThis(_ selection: Selection) -> Bool { library.find(selection).map { $0.file.url == line.file.url && $0.item.id == item.id } ?? false }
+        let keys = extending ? NSEvent.modifierFlags : []
+        // Only tasks are changed together, so that a project isn't caught up in it.
+        let tasks = item.type == .task && selection.allSatisfy { library.find($0)?.item.type == .task }
+        if keys.contains(.command), tasks {
+            if let i = selection.firstIndex(where: isThis) { selection.remove(at: i) } else { selection.append(Selection(file: line.file.url, ref: ItemRef(item, in: outline))) }
+        } else if keys.contains(.shift), tasks, let anchor = selection.last.flatMap(library.find) {
+            let listed = results.sections.flatMap(\.lines).filter { $0.item.type == .task && !$0.row.isContext }
+            guard let from = listed.firstIndex(where: { $0.item.id == anchor.item.id && $0.file.url == anchor.file.url }),
+                  let to = listed.firstIndex(where: { $0.id == line.id }) else { return }
+            let already = selection.compactMap(library.find)
+            // The one clicked first stays last, so another Shift-click counts from it again.
+            selection.insert(contentsOf: listed[min(from, to)...max(from, to)].filter { new in !already.contains { $0.item.id == new.item.id && $0.file.url == new.file.url } }
+                .map { Selection(file: $0.file.url, ref: ItemRef($0.item, in: $0.file.outline)) }, at: 0)
+        } else if selection.count != 1 || !isThis(selection[0]) {
+            selection = [Selection(file: line.file.url, ref: ItemRef(item, in: outline))]
+        }
+    }
+
+    private func isSelected(_ line: Line, _ selected: [(file: TodoFile, items: [Item])]) -> Bool {
+        selected.contains { $0.file.url == line.file.url && $0.items.contains { $0.id == line.item.id } }
     }
 
     /// What moves the selected action past the one listed above (-1) or below (1) it, among those at its own level.
     private func mover(_ step: Int, _ results: Results) -> (() -> Void)? {
-        guard !library.isBusy, let selection, let (file, item) = library.find(selection), item.type == .task,
+        guard !library.isBusy, selection.count == 1, let (file, item) = library.find(selection[0]), item.type == .task,
               let section = results.sections.first(where: { $0.file.url == file.url }) else { return nil }
         let level = section.lines.map(\.item).filter { $0.type == .task && $0.parent == item.parent }
         guard let i = level.firstIndex(where: { $0.id == item.id }), level.indices.contains(i + step) else { return nil }
@@ -257,8 +276,13 @@ struct RowView: View {
     /// Put off until later, by its own date or its project's.
     let isDeferred: Bool
     let fold: Fold?
+    let this: Selection
     let isSelected: Bool
-    let select: () -> Void
+    /// Everything selected, when this is one of several.
+    let others: [Selection]
+    let ask: (Request) -> Void
+    /// Selects it, along with others when ⌘ or ⇧ is held and that is allowed here.
+    let select: (Bool) -> Void
     let perform: (Edit) -> Void
     @State private var hovering = false
     @Environment(\.theme) private var theme
@@ -296,20 +320,33 @@ struct RowView: View {
         .padding(.top, item.type == .project ? fontSize * 0.6 : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture(perform: select)
+        .onTapGesture { select(true) }
         .contextMenu {
-            Button("Show Details", action: select)
-            if item.type == .task, !isClosed {
-                let isNext = item.tag("na") != nil
-                Button(isNext ? "Remove from Next Actions" : "Make Next Action") { perform(isNext ? .untag(item, "na") : .tag(item, "na", value: nil)) }
-            }
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(item.text, forType: .string)
+            if others.count > 1 {
+                Button("Delete \(others.count) Items…") { ask(.delete(others)) }
+            } else {
+                single
             }
         }
-        .accessibilityAction(named: "Show Details", select)
+        .accessibilityAction(named: "Show Details") { select(false) }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var single: some View {
+        Button("Show Details") { select(false) }
+        if item.type == .task, !isClosed {
+            let isNext = item.tag("na") != nil
+            Button(isNext ? "Remove from Next Actions" : "Make Next Action") { perform(isNext ? .untag(item, "na") : .tag(item, "na", value: nil)) }
+        }
+        Button("Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(item.text, forType: .string)
+        }
+        if item.type != .note {
+            Divider()
+            if item.type == .task { Button("Add Subtask…") { ask(.subtask(this)) } } else { Button("New Project Inside…") { ask(.project(this)) } }
+            Button("Delete…") { ask(.delete([this])) }
+        }
     }
 
     private func titleStyle(_ look: Theme.Look) -> AnyShapeStyle {
@@ -318,7 +355,7 @@ struct RowView: View {
     }
 
     private var noteButton: some View {
-        Button("Has a Note", systemImage: "note.text", action: select)
+        Button("Has a Note", systemImage: "note.text") { select(false) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)

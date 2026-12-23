@@ -13,7 +13,7 @@ struct DetailsPanel: View {
     @Environment(\.theme) private var theme
 
     /// Tags with controls of their own in the panel.
-    private static let bookkeeping = Item.conventions.union(["started", "done", "doing"])
+    static let bookkeeping = Item.conventions.union(["started", "done", "doing"])
 
     var body: some View {
         ScrollView {
@@ -26,8 +26,8 @@ struct DetailsPanel: View {
                     Divider()
                     priority
                     Divider()
-                    DateRow(label: "Due", tag: "due", item: item, error: { library.error = $0 }) { value in update { set("due", value, on: $0) } }
-                    DateRow(label: "Defer", tag: "defer", item: item, error: { library.error = $0 }) { value in update { set("defer", value, on: $0) } }
+                    DateRow(label: "Due", tag: "due", text: item.tag("due").map { $0.value ?? "" }, isDone: item.isDone, error: { library.error = $0 }) { value in update { set("due", value, on: $0) } }
+                    DateRow(label: "Defer", tag: "defer", text: item.tag("defer").map { $0.value ?? "" }, isDone: item.isDone, error: { library.error = $0 }) { value in update { set("defer", value, on: $0) } }
                     RepeatRow(item: item, error: { library.error = $0 }) { rule in update { set("repeat", rule, on: $0) } }
                     Divider()
                     project
@@ -43,6 +43,14 @@ struct DetailsPanel: View {
                     CommitEditor(value: file.outline.note(of: item.id)) { text in update { .note($0, text) } }
                     ForEach(links, id: \.self) { Link($0.absoluteString, destination: $0).lineLimit(1).truncationMode(.middle).help($0.absoluteString) }
                 }
+                Divider()
+                HStack {
+                    if item.type == .task { Button("Add Subtask…") { library.request = .subtask(selection) } } else { Button("New Project Inside…") { library.request = .project(selection) } }
+                    Spacer()
+                    Button("Delete…", role: .destructive) { library.request = .delete([selection]) }
+                }
+                .controlSize(.small)
+                .disabled(library.isBusy)
                 let ids = item.tags.filter { $0.name == "doing" }.compactMap(\.value).filter { !$0.isEmpty }
                 if usesDoing, !ids.isEmpty {
                     Divider()
@@ -214,16 +222,17 @@ struct DetailsPanel: View {
 }
 
 /// Sets a date tag: typed, picked from a calendar, or moved by a day, a week or a month.
-private struct DateRow: View {
+struct DateRow: View {
     let label: String
     let tag: String
-    let item: Item
+    let text: String?
+    var isDone = false
+    var prompt = "None"
     let error: (String) -> Void
     /// Nil removes the tag.
     let set: (String?) -> Void
     @State private var choosing = false
 
-    private var text: String? { item.tag(tag).map { $0.value ?? "" } }
     private var date: TagDate? { text.flatMap { TagDate($0) } }
     private var today: TagDate { TagDate(Calendar.current.startOfDay(for: Date()), hasTime: false) }
 
@@ -232,10 +241,10 @@ private struct DateRow: View {
             HStack {
                 Text(label).font(.headline)
                 Spacer()
-                if let date { Text(date.relative()).foregroundStyle(tag == "due" && !item.isDone && date.isPast() ? .red : .secondary) }
+                if let date { Text(date.relative()).foregroundStyle(tag == "due" && !isDone && date.isPast() ? .red : .secondary) }
             }
             HStack(spacing: 6) {
-                CommitField(value: text ?? "", prompt: "None") { typed in
+                CommitField(value: text ?? "", prompt: prompt) { typed in
                     let typed = typed.trimmingCharacters(in: .whitespaces)
                     if typed.isEmpty { return set(nil) }
                     guard let date = TagDate.upcoming(typed) else {
@@ -259,7 +268,7 @@ private struct DateRow: View {
                 step("+1w") { (date ?? today).adding(.day, 7) }
                 step("+1m") { (date ?? today).adding(.month, 1) }
                 Button { set(nil) } label: { Image(systemName: "xmark").frame(maxWidth: .infinity, minHeight: 20).contentShape(Rectangle()) }
-                    .disabled(text == nil).help("Remove @\(tag)").accessibilityLabel("Clear \(label)")
+                    .disabled(text == nil && prompt == "None").help("Remove @\(tag)").accessibilityLabel("Clear \(label)")
             }
             .buttonStyle(.plain)
             .font(.callout)
@@ -405,7 +414,7 @@ private struct DoingLog: View {
 }
 
 /// A text field that saves on Return, on losing focus and when it goes away, but only if its text was changed.
-private struct CommitField: View {
+struct CommitField: View {
     @Environment(\.theme) private var theme
     let value: String
     let prompt: String
@@ -512,7 +521,7 @@ private struct TagChip: View {
 }
 
 /// Adds a tag, completing it from the tags and values already used in the todo files.
-private struct TagField: View {
+struct TagField: View {
     @Environment(\.theme) private var theme
     let known: [String: (count: Int, values: [String: Int])]
     let present: Set<String>

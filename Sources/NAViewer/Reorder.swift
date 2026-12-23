@@ -101,11 +101,21 @@ extension FocusedValues {
 
 struct ItemCommands: Commands {
     @FocusedValue(\.moveItem) private var moveItem
+    @FocusedValue(\.itemRequests) private var requests
 
     var body: some Commands {
         CommandMenu("Item") {
             Button("Move Up") { moveItem?.up?() }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(moveItem?.up == nil)
             Button("Move Down") { moveItem?.down?() }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(moveItem?.down == nil)
+            Divider()
+            Button("New Project…") { requests?.project() }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(requests == nil)
+            Button("Add Subtask…") { requests?.subtask?() }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(requests?.subtask == nil)
+            Divider()
+            Button("Delete…") {
+                // While typing, the same keys delete to the start of the line.
+                if let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable { text.deleteToBeginningOfLine(nil) } else { requests?.delete?() }
+            }
+            .keyboardShortcut(.delete).disabled(requests == nil)
         }
     }
 }

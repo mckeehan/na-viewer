@@ -30,6 +30,8 @@ final class Library {
     /// The current minute. Lists read it, so deferred items appear and dates change color when their time comes.
     private(set) var now = Date()
     var error: String?
+    /// A dialog a row, a menu or a panel has asked for.
+    var request: Request?
     private var timer: Timer?
 
     /// True while waiting for `doing`, which takes about a second.
@@ -43,20 +45,19 @@ final class Library {
     struct Change {
         /// What undoing has to do to the linked `doing` entry.
         enum DoingUndo { case cancel(String), resume(String) }
-        let url: URL
-        let before: Data
-        let after: Data
+        struct File { let url: URL, before: Data, after: Data }
+        let files: [File]
         let summary: String
-        let doing: DoingUndo?
+        let doing: [(DoingUndo, URL)]
         /// The line this change finished, so unchecking it straight away can undo it exactly.
-        let finished: Int?
+        var finished: Int?
         /// The step to offer as the next action, when this change closed the last one in its project.
         var following: Item?
     }
 
     /// The step after the action just closed, while it is still as it was then.
     var following: (file: TodoFile, item: Item)? {
-        guard let change = lastChange, let next = change.following, let file = files.first(where: { $0.url == change.url }),
+        guard let change = lastChange, let next = change.following, let file = files.first(where: { $0.url == change.files[0].url }),
               file.outline.items.indices.contains(next.id), file.outline.items[next.id].text == next.text else { return nil }
         return (file, next)
     }
@@ -88,50 +89,74 @@ final class Library {
     }
 
     /// Makes an edit, along with its counterpart in `doing` when the item is linked to an entry.
-    func perform(_ edit: Edit, on url: URL) async {
-        guard !isBusy else { return }
-        if case .reopen(let item) = edit, let last = lastChange, last.url == url, last.finished == item.id,
-           (try? Data(contentsOf: url)) == last.after {
-            return await self.undo()
+    @discardableResult
+    func perform(_ edit: Edit, on url: URL) async -> Bool {
+        if case .reopen(let item) = edit, let last = lastChange, last.files.count == 1, last.files[0].url == url, last.finished == item.id,
+           (try? Data(contentsOf: url)) == last.files[0].after {
+            await self.undo()
+            return error == nil
         }
+        return await perform([(edit, url)], summary: Self.summary(edit))
+    }
+
+    /// Makes one edit per file, all or none of them. Undo reverses them together. Returns whether it worked.
+    @discardableResult
+    func perform(_ edits: [(edit: Edit, url: URL)], summary: String) async -> Bool {
+        guard !isBusy else { return false }
         isBusy = true
         defer { isBusy = false }
-        var edit = edit
-        var undo: Change.DoingUndo?
+        var edits = edits
+        var undo: [(Change.DoingUndo, URL)] = []
         var note = ""
         do {
-            // Check the edit is possible before `doing` records anything.
-            _ = try Self.edited(edit, url)
-            if let item = edit.starts, Doing.isOn {
-                let id = DoingLink.newID()
-                guard await Doing.start(DoingLink.title(item, file: url), id: id, for: url) else {
-                    throw EditError("doing couldn’t start an entry, so the item wasn’t started.")
+            // Check the edits are possible before `doing` records anything.
+            for (edit, url) in edits { _ = try Self.edited(edit, url) }
+            if Doing.isOn {
+                if edits.count == 1, let item = edits[0].edit.starts {
+                    let id = DoingLink.newID(), url = edits[0].url
+                    guard await Doing.start(DoingLink.title(item, file: url), id: id, for: url) else {
+                        throw EditError("doing couldn’t start an entry, so the item wasn’t started.")
+                    }
+                    edits[0].edit = edits[0].edit.linked(to: id)
+                    undo.append((.cancel(id), url))
+                    note = " · doing entry started"
                 }
-                edit = edit.linked(to: id)
-                undo = .cancel(id)
-                note = " · doing entry started"
-            } else if Doing.isOn, let id = edit.stops?.doingID {
-                if await Doing.finish(id, for: url) {
-                    undo = .resume(id)
-                    note = " · doing entry finished"
-                } else {
-                    note = " · no running doing entry found"
-                }
+                let linked = edits.flatMap { edit, url in edit.stops.compactMap(\.doingID).map { ($0, url) } }
+                for (id, url) in linked where await Doing.finish(id, for: url) { undo.append((.resume(id), url)) }
+                if !linked.isEmpty { note = undo.isEmpty ? " · no running doing entry found" : undo.count == 1 ? " · doing entry finished" : " · \(undo.count) doing entries finished" }
             }
-            // Read again: the file may have changed while `doing` ran.
-            let (before, after) = try Self.edited(edit, url)
-            guard before != after else { return }
-            try Self.backUp(before, for: url)
-            try Self.write(after, to: url)
-            var finished: Int?
-            if case .finish(let item) = edit { finished = item.id }
-            lastChange = Change(url: url, before: before, after: after, summary: Self.summary(edit) + note, doing: undo, finished: finished,
-                                following: edit.closes.flatMap { Outline(String(decoding: after, as: UTF8.self)).following($0.id) })
+            // Read again: the files may have changed while `doing` ran.
+            let files = try edits.map { edit, url in
+                let (before, after) = try Self.edited(edit, url)
+                return Change.File(url: url, before: before, after: after)
+            }.filter { $0.before != $0.after }
+            guard !files.isEmpty else { return true }
+            try Self.write(files)
+            var change = Change(files: files, summary: summary + note, doing: undo, finished: nil)
+            if edits.count == 1 {
+                if case .finish(let item) = edits[0].edit { change.finished = item.id }
+                change.following = edits[0].edit.closes.flatMap { Outline(String(decoding: files[0].after, as: UTF8.self)).following($0.id) }
+            }
+            lastChange = change
             refresh()
+            return true
         } catch {
-            if let undo { await Self.revert(undo, for: url) }
+            for (undo, url) in undo { await Self.revert(undo, for: url) }
             self.error = error.localizedDescription
+            return false
         }
+    }
+
+    /// Changes several items the same way, as one change.
+    @discardableResult
+    func update(_ selections: [Selection], _ summary: (Int) -> String, _ edit: (Item) -> Edit?) async -> Bool {
+        var count = 0
+        let edits: [(Edit, URL)] = found(selections).compactMap { file, items in
+            let edits = items.compactMap(edit)
+            count += edits.count
+            return edits.isEmpty ? nil : (.several(edits), file.url)
+        }
+        return edits.isEmpty ? true : await perform(edits, summary: summary(count))
     }
 
     /// Edits an item from the details panel. Waits its turn, then works on the item as it is by then.
@@ -148,16 +173,17 @@ final class Library {
         isBusy = true
         defer { isBusy = false }
         do {
-            guard try Data(contentsOf: change.url) == change.after else {
-                throw EditError("\(change.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
+            for file in change.files {
+                guard try Data(contentsOf: file.url) == file.after else {
+                    throw EditError("\(file.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
+                }
             }
-            try Self.backUp(change.after, for: change.url)
-            try Self.write(change.before, to: change.url)
+            try Self.write(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) })
             lastChange = nil
             refresh()
-            if let doing = change.doing, await !Self.revert(doing, for: change.url) {
-                throw EditError("The todo file was restored, but its doing entry couldn’t be changed back.")
-            }
+            var failed = false
+            for (doing, url) in change.doing where await !Self.revert(doing, for: url) { failed = true }
+            if failed { throw EditError("The todo file was restored, but its doing entry couldn’t be changed back.") }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -185,6 +211,19 @@ final class Library {
         try data.write(to: backup, options: .atomic)
     }
 
+    /// Writes every file, or puts back those already written.
+    private static func write(_ files: [Change.File]) throws {
+        for (n, file) in files.enumerated() {
+            do {
+                try backUp(file.before, for: file.url)
+                try write(file.after, to: file.url)
+            } catch {
+                for file in files[..<n] { try? write(file.before, to: file.url) }
+                throw error
+            }
+        }
+    }
+
     private static func write(_ data: Data, to url: URL) throws {
         try data.write(to: url.resolvingSymlinksInPath(), options: .atomic)
     }
@@ -207,6 +246,11 @@ final class Library {
         case .untag(let i, let name): return "Removed @\(name) from “\(i.plainTitle)”"
         case .note(let i, _): return "Changed the note on “\(i.plainTitle)”"
         case .move(let i, let project): return "Moved “\(i.plainTitle)” to \(project.words)"
+        case .moveAll(let items, let project): return "Moved \(items.count) items to \(project.words)"
+        case .delete(let i): return "Deleted “\(i.plainTitle)”"
+        case .addProject(let name, let parent): return "Added the project \(name)" + (parent.map { " to \($0.words)" } ?? "")
+        case .addSubtask(let text, let i): return "Added “\(text)” to “\(i.plainTitle)”"
+        case .several(let edits): return "Changed \(edits.count) items"
         case .review(let p, _, .some): return "Reviewed \(p.words)"
         case .review(let p, _, nil): return "Changed how often \(p.words) is reviewed"
         case .place(let i, _, _): return "Moved “\(i.plainTitle)”"
@@ -295,12 +339,14 @@ extension Edit {
         }
     }
 
-    /// The item this edit ends work on, so its `doing` entry should finish too.
-    var stops: Item? {
+    /// The items this edit ends work on, so their `doing` entries should finish too.
+    var stops: [Item] {
         switch self {
-        case .finish(let item), .pause(let item): item
-        case .status(let item, _, _) where item.isInProgress: item
-        default: nil
+        case .finish(let item), .pause(let item): [item]
+        case .status(let item, _, _) where item.isInProgress: [item]
+        case .delete(let item) where item.isInProgress: [item]
+        case .several(let edits): edits.flatMap(\.stops)
+        default: []
         }
     }
 
@@ -339,6 +385,14 @@ extension Library {
     func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {
         guard let file = files.first(where: { $0.url == selection.file }) else { return nil }
         return selection.ref.find(in: file.outline).map { (file, $0) }
+    }
+
+    /// The selected items that still exist, by file and in file order.
+    func found(_ selections: [Selection]) -> [(file: TodoFile, items: [Item])] {
+        files.compactMap { file in
+            let ids = Set(selections.filter { $0.file == file.url }.compactMap { $0.ref.find(in: file.outline)?.id })
+            return ids.isEmpty ? nil : (file, ids.sorted().map { file.outline.items[$0] })
+        }
     }
 
     /// A repeating item finished with na or an editor, which leave no next occurrence.
