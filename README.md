@@ -16,3 +16,22 @@ A Mac viewer for the TaskPaper files that [na](https://github.com/ttscoff/na) ke
 - Selecting an item opens its details: title, status, start and finish times, project, tags, note, links and, for items with `@doing(id)`, the matching `doing` log entries (`doing search`, run in the todo file's folder). Title, times and note save on leaving the field; Return also saves all but the note. Tags complete from the names and values already in use. A note line that TaskPaper would read as a task or project is refused.
 - Tasks show their tags on a second line. `@priority(1–5, 5 highest)`, `@due(date)`, `@defer(date)`, `@flagged` and `@today` get symbols, relative dates and controls in the details panel. Overdue items have a red circle; items due today or flagged an orange one. Items deferred to a later date are dimmed but still listed. Dates typed in words are saved as `YYYY-MM-DD`.
 - Files, projects and subprojects fold in every view, with a count of what they hide. Folds are kept between launches, separately for Todos, Tags and each view. Under a file's name, a top-level project of the same name is left out unless it has tags, matched the search, or has items that would seem to belong to the project above.
+
+## Settings
+
+Open them with ⌘, or the gear at the bottom left.
+
+- **Use doing**: turn off to leave your `doing` log alone. Starting, pausing and finishing then only change the todo file.
+- **Themes**: System, Light, Dark and a few built-in color themes, plus your own. TaskPaper stylesheets (`.less`) work as they are. Those in `~/Library/Application Support/TaskPaper/StyleSheets` are listed automatically; Add Theme copies others to `~/Library/Application Support/NA Viewer/Themes`. Edited files are read again when you return to the app.
+
+A theme can be as short as this:
+
+```less
+@text-color: #e8e0d0;
+@background-color: #18141e;
+@tint-color: orange;
+item[data-type="project"] { color: hotpink; }
+run[tag="data-errand"] { color: black; background-color: greenyellow; }
+```
+
+Used from a stylesheet: variables, arithmetic, color functions, nesting and attribute selectors; `editor` text, background, caret (accent) and selection colors and font; `sidebar` background; and for `item`, `run[content]`, `run[link]` and `run[tag]`, colors, plus font, weight, italics and strikethrough for item text. Line height, handles, guide lines, mixins and `@import` are ignored.

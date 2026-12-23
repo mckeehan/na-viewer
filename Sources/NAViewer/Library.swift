@@ -84,7 +84,7 @@ final class Library {
         do {
             // Check the edit is possible before `doing` records anything.
             _ = try Self.edited(edit, url)
-            if let item = edit.starts, Doing.binary != nil {
+            if let item = edit.starts, Doing.isOn {
                 let id = DoingLink.newID()
                 guard await Doing.start(DoingLink.title(item, file: url), id: id, for: url) else {
                     throw EditError("doing couldn’t start an entry, so the item wasn’t started.")
@@ -92,7 +92,7 @@ final class Library {
                 edit = edit.linked(to: id)
                 undo = .cancel(id)
                 note = " · doing entry started"
-            } else if let id = edit.stops?.doingID {
+            } else if Doing.isOn, let id = edit.stops?.doingID {
                 if await Doing.finish(id, for: url) {
                     undo = .resume(id)
                     note = " · doing entry finished"

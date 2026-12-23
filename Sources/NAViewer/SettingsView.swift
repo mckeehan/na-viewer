@@ -1,0 +1,136 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    let themes: ThemeStore
+    let library: Library
+
+    var body: some View {
+        TabView {
+            GeneralSettings(library: library).tabItem { Label("General", systemImage: "gearshape") }
+            ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }
+        }
+        .frame(width: 540)
+    }
+}
+
+private struct GeneralSettings: View {
+    let library: Library
+    @AppStorage(Doing.setting) private var usesDoing = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Use doing", isOn: $usesDoing).disabled(Doing.binary == nil || library.isBusy)
+                LabeledContent("Command") {
+                    Text(Doing.binary ?? "Not installed").foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            } footer: {
+                Text(Doing.binary == nil
+                     ? "Install the doing command to keep a time log of the actions you start and finish here."
+                     : "Starting an action also starts an entry in your doing log, finishing or pausing it finishes the entry, and the details panel shows the entries. When off, your doing log is neither read nor changed, and entries already running keep running.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ThemeSettings: View {
+    let store: ThemeStore
+    @State private var importing = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    group("Built In", .builtin)
+                    group("Your Themes", .own)
+                    group("From TaskPaper", .taskPaper)
+                    ForEach(store.problems, id: \.name) { problem in
+                        Label("\(problem.name) can’t be used. \(problem.message)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    if !store.current.warnings.isEmpty {
+                        DisclosureGroup("Parts of \(store.current.name) that were skipped") {
+                            Text(store.current.warnings.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            Divider()
+            HStack {
+                Text("TaskPaper stylesheets (.less) work as themes.").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Show Folder") {
+                    try? FileManager.default.createDirectory(at: ThemeStore.folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(ThemeStore.folder)
+                }
+                .help("Edit or remove the themes you added. Changes show when you return to the app.")
+                Button("Add Theme…") { importing = true }
+            }
+            .padding(12)
+        }
+        .frame(height: 470)
+        .onAppear(perform: store.reload)
+        .fileImporter(isPresented: $importing, allowedContentTypes: ["less", "css"].compactMap { UTType(filenameExtension: $0) }) { result in
+            do { try store.add(try result.get()) } catch { self.error = error.localizedDescription }
+        }
+        .alert("Couldn’t Add the Theme", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        } message: { Text(error ?? "") }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ source: Theme.Source) -> some View {
+        let themes = store.themes.filter { $0.source == source }
+        if !themes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.headline)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                    ForEach(themes) { theme in
+                        Button { store.selected = theme.id } label: { ThemeTile(theme: theme, isSelected: store.current.id == theme.id) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(theme.name)
+                            .accessibilityAddTraits(store.current.id == theme.id ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A small picture of the window in the theme's colors.
+private struct ThemeTile: View {
+    let theme: Theme
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                Rectangle().fill(theme.sidebar ?? Color(nsColor: .windowBackgroundColor)).frame(width: 30)
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 5) { ForEach(0..<3, id: \.self) { i in Circle().fill(i == 0 ? theme.tint : theme.secondary).frame(width: 8, height: 8) } }.padding(.top, 10)
+                    }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Project").font(theme.font(11, weight: .bold)).foregroundStyle(theme.text)
+                    Capsule().fill(theme.text).frame(width: 76, height: 4)
+                    Capsule().fill(theme.secondary).frame(width: 54, height: 4)
+                    Capsule().fill(theme.tint).frame(width: 30, height: 4)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(theme.background)
+            }
+            .frame(height: 66)
+            .environment(\.colorScheme, theme.isDark ?? Theme.macIsDark ? .dark : .light)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.2), lineWidth: isSelected ? 3 : 1))
+            Text(theme.name).font(.callout).fontWeight(isSelected ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
+        }
+        .contentShape(Rectangle())
+    }
+}

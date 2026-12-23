@@ -44,11 +44,20 @@ struct Rail: View {
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.system(size: 17)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("Settings (⌘,)")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in today = Date() }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
-        .background(SidebarMaterial())
+        .background(SidebarBackground())
     }
 
     private func button(_ entry: Entry) -> some View {
@@ -101,6 +110,28 @@ struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+/// A sidebar's section title. The theme's text color would otherwise make it as strong as the rows.
+struct SidebarHeading: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View { Text(title).foregroundStyle(.secondary) }
+}
+
+extension View {
+    /// A count at the end of a sidebar row, in the theme's colors. List badges ignore them.
+    func counted(_ count: Int) -> some View {
+        HStack(spacing: 6) {
+            self
+            Spacer(minLength: 0)
+            if count > 0 {
+                Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.primary.opacity(0.1), in: Capsule())
+            }
+        }
+    }
+}
+
 /// Every tag in use across the todo files. Choosing one shows the items that carry it.
 struct TagList: View {
     let library: Library
@@ -109,13 +140,15 @@ struct TagList: View {
 
     var body: some View {
         List(selection: Binding<String?>(get: { selection }, set: { if let s = $0 { selection = s } })) {
-            Section("Tags") {
+            Section {
                 ForEach(rows, id: \.name) { row in
-                    Label(row.name, systemImage: "tag").lineLimit(1).badge(row.count).tag(row.name)
+                    Label(row.name, systemImage: "tag").lineLimit(1).counted(row.count).tag(row.name)
                 }
-            }
+            } header: { SidebarHeading("Tags") }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(SidebarBackground())
         .safeAreaInset(edge: .bottom) {
             Toggle("Include finished", isOn: $includeFinished)
                 .toggleStyle(.checkbox)

@@ -8,6 +8,8 @@ struct DetailsPanel: View {
     let file: TodoFile
     let item: Item
     let close: () -> Void
+    @AppStorage(Doing.setting) private var usesDoing = true
+    @Environment(\.theme) private var theme
 
     /// Tags with controls of their own in the panel.
     private static let bookkeeping = Item.conventions.union(["started", "done", "doing"])
@@ -37,7 +39,7 @@ struct DetailsPanel: View {
                     ForEach(links, id: \.self) { Link($0.absoluteString, destination: $0).lineLimit(1).truncationMode(.middle).help($0.absoluteString) }
                 }
                 let ids = item.tags.filter { $0.name == "doing" }.compactMap(\.value).filter { !$0.isEmpty }
-                if !ids.isEmpty {
+                if usesDoing, !ids.isEmpty {
                     Divider()
                     DoingLog(ids: ids, file: file.url, revision: item.text, isBusy: library.isBusy)
                 }
@@ -45,7 +47,7 @@ struct DetailsPanel: View {
             .padding(14)
         }
         .frame(maxHeight: .infinity)
-        .background(SidebarMaterial())
+        .background(SidebarBackground())
     }
 
     /// Nil removes the tag.
@@ -95,9 +97,9 @@ struct DetailsPanel: View {
                     let isCurrent = item.state == state
                     Button { update { $0.edit(to: state) } } label: {
                         Image(systemName: state.icon)
-                            .foregroundStyle(isCurrent ? .white : .primary)
+                            .foregroundStyle(isCurrent ? AnyShapeStyle(theme.onTint) : AnyShapeStyle(.primary))
                             .frame(maxWidth: .infinity, minHeight: 24)
-                            .background(isCurrent ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .background(isCurrent ? theme.tint : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -110,7 +112,7 @@ struct DetailsPanel: View {
             .disabled(library.isBusy)
             HStack(spacing: 6) {
                 switchButton("Flagged", "flagged", "flag.fill", .orange, isOn: item.isFlagged)
-                switchButton("Today", "today", "star.fill", .yellow, isOn: item.isToday)
+                switchButton("Today", "today", "star.fill", .gold, isOn: item.isToday)
             }
             .disabled(library.isBusy)
             time("Started", "started")
@@ -345,6 +347,7 @@ private struct DoingLog: View {
 
 /// A text field that saves on Return, on losing focus and when it goes away, but only if its text was changed.
 private struct CommitField: View {
+    @Environment(\.theme) private var theme
     let value: String
     let prompt: String
     var isTitle = false
@@ -358,7 +361,7 @@ private struct CommitField: View {
             .font(isTitle ? .title3 : .body)
             .focused($focused)
             .padding(.horizontal, 7).padding(.vertical, 5)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .background(theme.background, in: RoundedRectangle(cornerRadius: 6))
             .onSubmit { draft.save(commit); focused = false }
             .onExitCommand { draft.text = draft.saved; focused = false }
             .follows(value, $draft, focused, commit)
@@ -367,6 +370,7 @@ private struct CommitField: View {
 
 /// The same for the note, where Return starts a new line.
 private struct CommitEditor: View {
+    @Environment(\.theme) private var theme
     let value: String
     let commit: (String) -> Void
     @State private var draft = Draft()
@@ -380,7 +384,7 @@ private struct CommitEditor: View {
             .frame(minHeight: 90)
             .fixedSize(horizontal: false, vertical: true)
             .padding(5)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .background(theme.background, in: RoundedRectangle(cornerRadius: 6))
             .accessibilityLabel("Note")
             .follows(value, $draft, focused, commit)
     }
@@ -450,6 +454,7 @@ private struct TagChip: View {
 
 /// Adds a tag, completing it from the tags and values already used in the todo files.
 private struct TagField: View {
+    @Environment(\.theme) private var theme
     let known: [String: (count: Int, values: [String: Int])]
     let present: Set<String>
     let add: (String, String?) -> Void
@@ -498,7 +503,7 @@ private struct TagField: View {
                             Text(label(choice)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(index == highlighted ? Color.accentColor.opacity(0.35) : .clear)
+                        .background(index == highlighted ? theme.tint.opacity(0.35) : .clear)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -506,7 +511,7 @@ private struct TagField: View {
                 }
             }
         }
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+        .background(theme.background, in: RoundedRectangle(cornerRadius: 6))
     }
 
     private func label(_ choice: String) -> String {

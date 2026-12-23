@@ -116,7 +116,7 @@ struct ContentView: View {
                 FilterList(outlines: files.map(\.outline), isAll: isAll, query: $query, focus: $focus)
                     .scrollContentBackground(.hidden)
             }
-            .background(SidebarMaterial())
+            .background(SidebarBackground())
             .frame(width: filterListWidth)
             ColumnDivider(width: $filterListWidth, range: 170...340)
             Group {
@@ -292,25 +292,25 @@ struct FilterList: View {
         List(selection: selection) {
             Label("Everything", systemImage: "house").tag(Row.home)
             if !isAll, let outline = outlines.first {
-                Section("Projects") {
+                Section {
                     ForEach(outline.projects) { p in
                         Text(p.title)
                             .lineLimit(1)
                             .padding(.leading, CGFloat(depth(p.id, in: outline)) * 12)
                             .tag(Row.project(outline.path(of: p.id)))
                     }
-                }
+                } header: { SidebarHeading("Projects") }
             }
-            Section("Searches") {
+            Section {
                 ForEach(saved) { row($0.title, "magnifyingglass", $0.query) }
                 ForEach(builtin, id: \.query) { row($0.title, $0.icon, $0.query) }
-            }
+            } header: { SidebarHeading("Searches") }
             if !tags.isEmpty {
-                Section("Tags") {
+                Section {
                     ForEach(tags, id: \.name) { t in
-                        Text("@\(t.name)").lineLimit(1).badge(t.count).tag(Row.tag(t.name))
+                        Text("@\(t.name)").lineLimit(1).counted(t.count).tag(Row.tag(t.name))
                     }
-                }
+                } header: { SidebarHeading("Tags") }
             }
         }
         .listStyle(.sidebar)
@@ -319,7 +319,7 @@ struct FilterList: View {
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {
         let compiled = try? Query(query)
         return Label(title, systemImage: icon).lineLimit(1)
-            .badge(outlines.reduce(0) { $0 + (compiled?.evaluate($1).count ?? 0) })
+            .counted(outlines.reduce(0) { $0 + (compiled?.evaluate($1).count ?? 0) })
             .help(query)
             .tag(Row.search(query))
     }

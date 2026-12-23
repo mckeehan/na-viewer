@@ -2,6 +2,8 @@ import SwiftUI
 import TaskPaperKit
 
 struct DocumentView: View {
+    @Environment(\.theme) private var theme
+    @AppStorage(Doing.setting) private var usesDoing = true
     let library: Library
     let files: [TodoFile]
     let isAll: Bool
@@ -13,7 +15,8 @@ struct DocumentView: View {
     @FocusState private var searching: Bool
     /// Read by the rows, so “Today” and overdue colors move on at midnight.
     @State private var today = Date()
-    @AppStorage("fontSize") private var fontSize = 14.0
+    @AppStorage("fontSize") private var chosenSize = 14.0
+    private var fontSize: Double { chosenSize * theme.scale }
 
     private struct Line: Identifiable {
         let file: TodoFile
@@ -111,7 +114,7 @@ struct DocumentView: View {
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(theme.background)
             .overlay {
                 if let error = results.error {
                     ContentUnavailableView("Can’t Run This Search", systemImage: "exclamationmark.magnifyingglass", description: Text(error))
@@ -128,7 +131,7 @@ struct DocumentView: View {
             })
             if library.isBusy {
                 Divider()
-                HStack { ProgressView().controlSize(.small); Text("Updating doing…"); Spacer() }
+                HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
             } else if let change = library.lastChange {
@@ -215,34 +218,36 @@ struct RowView: View {
     let select: () -> Void
     let perform: (Edit) -> Void
     @State private var hovering = false
+    @Environment(\.theme) private var theme
 
     private var isClosed: Bool { item.state == .done || item.state == .cancelled }
     private var isWaitingToStart: Bool { !isClosed && !item.isInProgress && item.deferred?.isAhead(today) == true }
 
     var body: some View {
+        let look = theme.look(item, size: fontSize)
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             marker.frame(width: 24)
             if item.type == .task {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ItemText.linked(item.words))
-                        .strikethrough(isClosed, color: .secondary)
+                        .strikethrough(look.strikethrough ?? isClosed, color: look.strikethroughColor ?? .secondary)
+                        .foregroundStyle(titleStyle(look))
                         .fixedSize(horizontal: false, vertical: true)
                     if item.tags.contains(where: { $0.name != "flagged" }) { ItemTags(item: item, isClosed: isClosed, today: today, fontSize: fontSize) }
                 }
                 Spacer(minLength: 8)
                 buttons
             } else {
-                Text(ItemText.styled(item)).fixedSize(horizontal: false, vertical: true)
+                Text(ItemText.styled(item, theme: theme)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
                 if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
                 Spacer(minLength: 8)
             }
         }
-        .font(.system(size: item.type == .project ? fontSize + 1 : fontSize, weight: item.type == .project ? .semibold : .regular))
-        .foregroundStyle(isClosed || isWaitingToStart || item.type == .note ? .secondary : .primary)
+        .font(look.font)
         .opacity(isContext ? 0.5 : 1)
         .padding(.vertical, item.type == .task ? 6 : 3)
         .padding(.trailing, 6)
-        .background(isSelected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isSelected ? theme.selection : look.background ?? .clear, in: RoundedRectangle(cornerRadius: 6))
         .padding(.leading, 8 + CGFloat(indent) * fontSize * 1.6)
         .padding(.top, item.type == .project ? fontSize * 0.6 : 0)
         .contentShape(Rectangle())
@@ -257,6 +262,11 @@ struct RowView: View {
         }
         .accessibilityAction(named: "Show Details", select)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func titleStyle(_ look: Theme.Look) -> AnyShapeStyle {
+        if let color = look.color { return AnyShapeStyle(isWaitingToStart ? color.opacity(0.6) : color) }
+        return isClosed || isWaitingToStart || item.type == .note ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
     }
 
     private var buttons: some View {
@@ -303,7 +313,7 @@ struct RowView: View {
     private var startOrPause: some View {
         Group {
             if item.isInProgress {
-                Button("Pause", systemImage: "pause.fill") { perform(.pause(item)) }.help("Pause: remove @started and finish its doing entry")
+                Button("Pause", systemImage: "pause.fill") { perform(.pause(item)) }.help(Doing.isOn ? "Pause: remove @started and finish its doing entry" : "Pause: remove @started")
             } else {
                 Button("Start", systemImage: "play.fill") { perform(.start(item)) }.help("Start: add @started with the time")
             }
@@ -320,11 +330,12 @@ struct FileHeader: View {
     let hidden: Int
     let fontSize: Double
     let toggle: () -> Void
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             FoldButton(isCollapsed: isCollapsed, name: file.name, size: fontSize, toggle: toggle).frame(width: 24)
-            Text(file.name).font(.system(size: fontSize + 4, weight: .bold))
+            Text(file.name).font(theme.font(fontSize + 4, weight: .bold))
             if isCollapsed { HiddenCount(count: hidden) }
             Spacer(minLength: 0)
         }
@@ -397,10 +408,11 @@ struct ItemTags: View {
     let today: Date
     let fontSize: Double
     @Environment(\.openURL) private var openURL
+    @Environment(\.theme) private var theme
 
     var body: some View {
         FlowLayout(spacing: 6) {
-            if item.isToday { mark("star.fill", "Today", isClosed ? .secondary : .yellow, "@today") }
+            if item.isToday { mark("star.fill", "Today", isClosed ? .secondary : .gold, "@today") }
             if let p = item.priority { mark("exclamationmark.circle.fill", p, priorityColor(p), Self.query("priority", p), "Priority \(p)") }
             if let due = item.due {
                 let isDueToday = Calendar.current.isDate(due.date, inSameDayAs: today)
@@ -412,7 +424,8 @@ struct ItemTags: View {
             if let done = date("done") { mark("checkmark", done.relative(to: today), .secondary, "@done", "Finished \(done.text)") }
             time
         }
-        .font(.system(size: fontSize - 2))
+        .font(theme.font(fontSize - 2))
+        .foregroundStyle(isClosed ? .secondary : .primary)
     }
 
     /// Tags with no symbol of their own, including conventional ones whose value can't be read.
@@ -434,7 +447,7 @@ struct ItemTags: View {
 
     private func priorityColor(_ p: String) -> Color {
         guard !isClosed, let n = Double(p) else { return .secondary }
-        return n >= 5 ? .red : n >= 4 ? .orange : n >= 3 ? .yellow : .secondary
+        return n >= 5 ? .red : n >= 4 ? .orange : n >= 3 ? .gold : .secondary
     }
 
     private static func query(_ name: String, _ value: String) -> String {
@@ -453,8 +466,9 @@ struct ItemTags: View {
     }
 
     private func pill(_ tag: TaskPaperKit.Tag) -> some View {
-        HStack(spacing: 4) {
-            Button(tag.name) { search("@\(tag.name)") }.help("Show @\(tag.name)")
+        let colors = theme.color(of: tag, on: item)
+        return HStack(spacing: 4) {
+            Button(tag.name) { search("@\(tag.name)") }.foregroundStyle(colors.text.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary)).help("Show @\(tag.name)")
             // The id in @doing(id) means nothing to a reader; the details panel shows the entries.
             if let value = tag.value, !value.isEmpty, tag.name != "doing" {
                 Button(value) { search(Self.query(tag.name, value)) }.foregroundStyle(.secondary).help("Show @\(tag.name)(\(value))")
@@ -463,7 +477,7 @@ struct ItemTags: View {
         .lineLimit(1)
         .buttonStyle(.plain)
         .padding(.horizontal, 7).padding(.vertical, 1.5)
-        .background(Color.primary.opacity(isClosed ? 0.08 : 0.15), in: Capsule())
+        .background(colors.background ?? Color.primary.opacity(isClosed ? 0.08 : 0.15), in: Capsule())
     }
 
     @ViewBuilder private var time: some View {
@@ -518,24 +532,24 @@ enum TagLink {
 enum ItemText {
     private static let links = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^)\s]+)\)|https?://[^\s<>]*[^\s<>.,;:!?)\]]"#)
 
-    static func styled(_ item: Item) -> AttributedString {
+    static func styled(_ item: Item, theme: Theme) -> AttributedString {
         var result = AttributedString()
         var position = item.text.startIndex
         if item.type == .task { position = item.text.index(position, offsetBy: min(2, item.text.count)) }
         for tag in item.tags {
             if tag.range.lowerBound > position { result += linked(String(item.text[position..<tag.range.lowerBound])) }
-            result += styled(tag, source: String(item.text[tag.range]))
+            result += styled(tag, source: String(item.text[tag.range]), color: theme.color(of: tag, on: item).text ?? (tag.name == "done" ? .secondary : theme.linkColor))
             position = tag.range.upperBound
         }
         return result + linked(String(item.text[position...]))
     }
 
     /// Clicking the name searches for the tag; clicking the value searches for that value.
-    private static func styled(_ tag: Tag, source: String) -> AttributedString {
+    private static func styled(_ tag: Tag, source: String, color: Color) -> AttributedString {
         func part(_ s: String, _ query: String) -> AttributedString {
             var a = AttributedString(s)
             a.link = TagLink.url(query)
-            a.foregroundColor = tag.name == "done" ? .secondary : .accentColor
+            a.foregroundColor = color
             return a
         }
         guard let value = tag.value, !value.isEmpty else { return part(source, "@\(tag.name)") }

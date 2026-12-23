@@ -2,13 +2,17 @@ import Foundation
 import TaskPaperKit
 
 /// Runs the `doing` command in the todo file's folder, because `doing` reads per-folder `.doingrc` settings.
-/// Items are only linked when it is installed.
+/// Items are only linked when it is installed and turned on in Settings.
 enum Doing {
     /// `DOING_BIN` overrides the location, as in the na plugins.
     static let binary: String? = {
         if let path = ProcessInfo.processInfo.environment["DOING_BIN"] { return path }
         return ["/usr/local/bin/doing", "/opt/homebrew/bin/doing"].first(where: FileManager.default.isExecutableFile)
     }()
+
+    /// The name of the setting that turns the link off.
+    static let setting = "usesDoing"
+    static var isOn: Bool { binary != nil && UserDefaults.standard.object(forKey: setting) as? Bool ?? true }
 
     static func start(_ title: String, id: String, for file: URL) async -> Bool { await run(file, "now", "--note", DoingLink.note(id), title) }
     /// Fails when there is no running entry for the id.
