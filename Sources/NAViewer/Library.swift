@@ -196,6 +196,8 @@ final class Library {
         case .untag(let i, let name): return "Removed @\(name) from “\(i.plainTitle)”"
         case .note(let i, _): return "Changed the note on “\(i.plainTitle)”"
         case .move(let i, let project): return "Moved “\(i.plainTitle)” to \(project.words)"
+        case .review(let p, _, .some): return "Reviewed \(p.words)"
+        case .review(let p, _, nil): return "Changed how often \(p.words) is reviewed"
         case .place(let i, _, _): return "Moved “\(i.plainTitle)”"
         case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }
@@ -331,7 +333,7 @@ extension Library {
         var known: [String: (count: Int, values: [String: Int])] = [:]
         for file in files {
             for item in file.outline.items {
-                for tag in item.tags where tag.name != "search" {
+                for tag in item.tags where !Outline.recordTags.contains(tag.name) {
                     known[tag.name, default: (0, [:])].count += 1
                     if let value = tag.value, !value.isEmpty { known[tag.name]!.values[value, default: 0] += 1 }
                 }

@@ -110,10 +110,13 @@ public struct Outline {
         }
     }
 
-    /// Tag names with the number of items using each, `@search` excluded.
+    /// Tags that only keep records: searches and project reviews.
+    public static let recordTags: Set = ["search", "review", "reviewed"]
+
+    /// Tag names with the number of items using each, `recordTags` excluded.
     public var tagCounts: [(name: String, count: Int)] {
         var counts: [String: Int] = [:]
-        for item in items { for name in Set(item.tags.map(\.name)) where name != "search" { counts[name, default: 0] += 1 } }
+        for item in items { for name in Set(item.tags.map(\.name)) where !Self.recordTags.contains(name) { counts[name, default: 0] += 1 } }
         return counts.map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
 

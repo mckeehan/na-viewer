@@ -1,12 +1,13 @@
 import SwiftUI
 import TaskPaperKit
 
-/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, then More with the other searches.
+/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, Review, then More with the other searches.
 struct Rail: View {
     let library: Library
     let sidebar: SidebarStore
     @Binding var selection: String
     @State private var showingMore = false
+    @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
 
     static let width = 84.0
 
@@ -27,6 +28,8 @@ struct Rail: View {
         [Entry(id: ContentView.todos, title: "Todos", icon: "checklist", color: .blue, help: "Todo files and their projects")]
         + rows.map(entry)
         + [Entry(id: ContentView.tags, title: "Tags", icon: "tag.fill", color: .purple, help: "Tags from every todo file")]
+        + [Entry(id: ReviewView.id, title: "Review", icon: "cup.and.saucer.fill", color: .brown, count: library.reviews(every: usual).count(where: \.review.isDue),
+                 help: "Projects to look over")]
         + (current.map { [entry($0)] } ?? [])
     }
 

@@ -9,6 +9,7 @@ struct DetailsPanel: View {
     let item: Item
     let close: () -> Void
     @AppStorage(Doing.setting) private var usesDoing = true
+    @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
     @Environment(\.theme) private var theme
 
     /// Tags with controls of their own in the panel.
@@ -30,6 +31,9 @@ struct DetailsPanel: View {
                     RepeatRow(item: item, error: { library.error = $0 }) { rule in update { set("repeat", rule, on: $0) } }
                     Divider()
                     project
+                } else if let review = file.outline.reviews(every: usual.isEmpty ? nil : usual, now: library.now).first(where: { $0.project == item.id }) {
+                    Divider()
+                    ReviewRow(review: review) { every, date in update { .review($0, every: every, reviewed: date) } }.disabled(library.isBusy)
                 }
                 Divider()
                 tags
@@ -163,7 +167,7 @@ struct DetailsPanel: View {
                 update { .move($0, to: outline.items[id]) }
             })) {
                 if current == nil { Text("None").tag(Int?.none) }
-                ForEach(outline.projects.filter { $0.title != "Search Definitions" || $0.id == current?.id }) { p in
+                ForEach(outline.projects.filter { !Outline.recordSections.contains($0.title) || $0.id == current?.id }) { p in
                     Text(outline.path(of: p.id).replacingOccurrences(of: "\u{1F}", with: " › ")).tag(Optional(p.id))
                 }
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import TaskPaperKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
@@ -21,6 +22,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     let library: Library
     @AppStorage(Doing.setting) private var usesDoing = true
+    @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
 
     var body: some View {
         Form {
@@ -33,6 +35,18 @@ private struct GeneralSettings: View {
                 Text(Doing.binary == nil
                      ? "Install the doing command to keep a time log of the actions you start and finish here."
                      : "Starting an action also starts an entry in your doing log, finishing or pausing it finishes the entry, and the details panel shows the entries. When off, your doing log is neither read nor changed, and entries already running keep running.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section {
+                Picker("Review projects", selection: $reviewEvery) {
+                    ForEach(ReviewView.choices, id: \.self) { Text($0.capitalizedFirst).tag($0) }
+                    Divider()
+                    Text("Only those with their own schedule").tag("")
+                }
+            } footer: {
+                Text("Projects with open actions appear in Review this often. You can choose differently for each project there. Dates are kept in the todo file, under “\(Outline.reviewSection)”.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

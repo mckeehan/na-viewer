@@ -3,7 +3,6 @@ import TaskPaperKit
 
 struct DocumentView: View {
     @Environment(\.theme) private var theme
-    @AppStorage(Doing.setting) private var usesDoing = true
     let library: Library
     let files: [TodoFile]
     let isAll: Bool
@@ -148,22 +147,7 @@ struct DocumentView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
             }
-            if library.isBusy {
-                Divider()
-                HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-            } else if let change = library.lastChange {
-                Divider()
-                HStack {
-                    Text(change.summary).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Undo") { Task { await library.undo() } }
-                    Button("Dismiss", systemImage: "xmark") { library.dismissChange() }.labelStyle(.iconOnly).buttonStyle(.borderless)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-            }
+            ChangeBar(library: library)
         }
         .focusedSceneValue(\.moveItem, MoveItem(up: mover(-1, results), down: mover(1, results)))
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
@@ -195,7 +179,7 @@ struct DocumentView: View {
 
     private func searchBar(_ results: Results) -> some View {
         HStack(spacing: 8) {
-            if let focused {
+            if view == nil, let focused {
                 Button { focus = nil } label: { Label(focused.title, systemImage: "xmark.circle.fill") }
                     .controlSize(.small)
                     .help("Showing only this project. Click to show the whole file.")
@@ -220,6 +204,31 @@ struct DocumentView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background { Button("Find") { searching = true }.keyboardShortcut("f").hidden() }
+    }
+}
+
+/// Says what was just changed, with a way to undo it.
+struct ChangeBar: View {
+    let library: Library
+    @AppStorage(Doing.setting) private var usesDoing = true
+
+    var body: some View {
+        if library.isBusy {
+            Divider()
+            HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+        } else if let change = library.lastChange {
+            Divider()
+            HStack {
+                Text(change.summary).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Undo") { Task { await library.undo() } }
+                Button("Dismiss", systemImage: "xmark") { library.dismissChange() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
     }
 }
 
@@ -278,6 +287,10 @@ struct RowView: View {
         .onTapGesture(perform: select)
         .contextMenu {
             Button("Show Details", action: select)
+            if item.type == .task, !isClosed {
+                let isNext = item.tag("na") != nil
+                Button(isNext ? "Remove from Next Actions" : "Make Next Action") { perform(isNext ? .untag(item, "na") : .tag(item, "na", value: nil)) }
+            }
             Button("Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(item.text, forType: .string)

@@ -23,6 +23,12 @@ struct ContentView: View {
     static let tags = "tags"
     static let allFiles = "*"
 
+    @State private var reviewing: ReviewView.Project?
+    @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
+    private var isReview: Bool { selectedView == ReviewView.id }
+    /// The project under review, which is where new actions go.
+    private var reviewed: ReviewView.Row? { isReview ? ReviewView.current(library.reviews(every: reviewEvery), reviewing) : nil }
+
     private var isTags: Bool { selectedView == Self.tags }
     /// The tag last chosen, or the first one with open items when that tag is gone.
     private var tag: String? {
@@ -34,14 +40,15 @@ struct ContentView: View {
         isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : sidebar.rows(library.savedSearches).first { $0.id == selectedView && $0.problem == nil }?.view
     }
     private var railSelection: Binding<String> {
-        Binding(get: { isTags || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
+        Binding(get: { isTags || isReview || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
     }
     private var isAll: Bool { selectedFile == Self.allFiles }
     private var files: [TodoFile] {
-        view != nil || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
+        if let reviewed { return [reviewed.file] }
+        return view != nil || isReview || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
     }
-    private var title: String { isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
-    private var singleFile: TodoFile? { view == nil && !isAll ? files.first : nil }
+    private var title: String { isReview ? "Review" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
+    private var singleFile: TodoFile? { view == nil && !isReview && !isAll ? files.first : nil }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -49,6 +56,8 @@ struct ContentView: View {
             Divider()
             if isTags {
                 tags
+            } else if isReview {
+                ReviewView(library: library, chosen: $reviewing, selection: $selection)
             } else if let view {
                 document(view)
             } else {
@@ -71,17 +80,17 @@ struct ContentView: View {
             if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: view == nil ? $focus : .constant(nil))
+            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil ? $focus : .constant(nil))
         }
         .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
-            if !isAll, files.isEmpty, view == nil { selectedFile = Self.allFiles }
+            if !isAll, files.isEmpty, view == nil, !isReview { selectedFile = Self.allFiles }
             guard let current = selection else { return }
             if let (file, item) = library.find(current) { selection?.ref = ItemRef(item, in: file.outline) } else { selection = nil }
         }
-        .onChange(of: selectedView) { selection = nil }
+        .onChange(of: selectedView) { selection = nil; reviewing = nil }
         .onChange(of: selectedFile) { selection = nil; focus = nil; query = isAll ? Filters.next : "" }
         .onChange(of: view?.id) { viewQuery = "" }
         .onAppear {
@@ -232,7 +241,7 @@ struct AddActionSheet: View {
 
     private var choices: [(path: String, label: String)] {
         guard let outline = file?.outline else { return [] }
-        return outline.projects.filter { $0.title != "Search Definitions" }.map {
+        return outline.projects.filter { !Outline.recordSections.contains($0.title) }.map {
             let path = outline.path(of: $0.id)
             return (path, path.replacingOccurrences(of: "\u{1F}", with: " › "))
         }

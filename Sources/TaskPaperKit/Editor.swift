@@ -38,6 +38,8 @@ public enum Edit {
     case move(Item, to: Item)
     /// Moves a task, with its notes and subtasks, to a place relative to another task or a project.
     case place(Item, Place, Item)
+    /// Records that a project was reviewed, or how often to review it. Nil leaves either as it is; an empty rule goes back to the usual.
+    case review(Item, every: String? = nil, reviewed: Date? = nil)
 
     public func apply(to source: String, now: Date = Date()) throws -> String {
         // Swift treats CRLF as one character, so edit with plain newlines and put CRLF back.
@@ -98,6 +100,10 @@ public enum Edit {
             let tags = item.tags.filter { !typed.contains($0.name) }.map { String(item.text[$0.range]) }
             let head = item.type == .task ? "- " + words : words + ":"
             lines[item.id] = Self.indentation(lines[item.id]) + ([head] + tags).joined(separator: " ")
+            if item.type == .project {
+                let old = Outline(source).naPath(of: item.id), new = Outline(lines.joined(separator: "\n")).naPath(of: item.id)
+                if old != new { Self.renameReviews(from: old, to: new, in: &lines) }
+            }
         case .tag(let item, let name, let value):
             try Self.check(item, lines)
             guard TagInput.isName(name) else { throw EditError("Tag names can use letters, numbers, “-”, “_” and “.”.") }
@@ -137,6 +143,9 @@ public enum Edit {
             lines.removeSubrange(block)
             if at > end { at -= moved.count }
             lines.insert(contentsOf: moved, at: at)
+        case .review(let project, let every, let reviewed):
+            try Self.check(project, lines)
+            try Self.review(project, every: every, reviewed: reviewed, in: &lines)
         case .place(let item, let place, let target):
             try Self.check(item, lines)
             try Self.check(target, lines)
