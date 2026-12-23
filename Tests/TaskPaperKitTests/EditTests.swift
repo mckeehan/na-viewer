@@ -212,6 +212,36 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(rows.map(\.isFoldable), [true, true, false])
     }
 
+    func testPlacing() throws {
+        let text = "A:\n\tabout\n\t- one\n\t\tnote\n\n\t\t- sub\n\t- two\nB:\n\tC:\n\t\t- three\nD:\n- flat"
+        func place(_ i: Int, _ p: Edit.Place, _ t: Int) throws -> String { try apply(text) { .place($0.items[i], p, $0.items[t]) } }
+        let one = "\t- one\n\t\tnote\n\n\t\t- sub\n"
+        XCTAssertEqual(try place(2, .after, 6), "A:\n\tabout\n\t- two\n\(one)B:\n\tC:\n\t\t- three\nD:\n- flat")
+        XCTAssertEqual(try place(6, .before, 2), try place(2, .after, 6))
+        XCTAssertEqual(try place(6, .inside, 0), try place(2, .after, 6)) // below the project's note
+        XCTAssertEqual(try place(6, .inside, 2), "A:\n\tabout\n\t- one\n\t\tnote\n\n\t\t- two\n\t\t- sub\nB:\n\tC:\n\t\t- three\nD:\n- flat")
+        XCTAssertEqual(try place(5, .after, 2), "A:\n\tabout\n\t- one\n\t\tnote\n\n\t- sub\n\t- two\nB:\n\tC:\n\t\t- three\nD:\n- flat")
+        XCTAssertEqual(try place(2, .before, 9), "A:\n\tabout\n\t- two\nB:\n\tC:\n\t\t- one\n\t\t\tnote\n\n\t\t\t- sub\n\t\t- three\nD:\n- flat")
+        XCTAssertEqual(try place(6, .inside, 7), "A:\n\tabout\n\(one)B:\n\t- two\n\tC:\n\t\t- three\nD:\n- flat")
+        XCTAssertEqual(try place(6, .inside, 10), "A:\n\tabout\n\(one)B:\n\tC:\n\t\t- three\nD:\n- two\n- flat")
+        XCTAssertEqual(try place(6, .after, 11), "A:\n\tabout\n\(one)B:\n\tC:\n\t\t- three\nD:\n- flat\n- two")
+        // Places it already has.
+        for (i, p, t) in [(2, Edit.Place.before, 6), (6, .after, 2), (2, .inside, 0), (5, .inside, 2)] { XCTAssertEqual(try place(i, p, t), text) }
+        for (i, p, t) in [(2, Edit.Place.after, 5), (2, .inside, 2), (0, .after, 6), (2, .after, 7), (2, .after, 1)] { XCTAssertThrowsError(try place(i, p, t)) }
+        // Whatever moves, every line is still there and in one piece.
+        let outline = Outline(text)
+        for i in outline.items where i.type == .task {
+            for t in outline.items where t.type == .task && t.id != i.id && !outline.descendants(of: i.id).contains(t.id) {
+                for p in [Edit.Place.before, .after, .inside] {
+                    let new = Outline(try place(i.id, p, t.id))
+                    XCTAssertEqual(new.items.map(\.text).sorted(), outline.items.map(\.text).sorted())
+                    let moved = new.items.first { $0.text == i.text }!, target = new.items.first { $0.text == t.text }!
+                    XCTAssertEqual(moved.parent, p == .inside ? target.id : target.parent, "\(i.text) \(p) \(t.text)")
+                }
+            }
+        }
+    }
+
     func testNotesAreListedAsTheirItem() {
         let o = Outline("Loose text\nApp:\n\tAbout the app\n\t- a\n\t\tfirst\n\n\t\tsecond\n\t\t- sub\n\t\tafter sub\n\t- b")
         XCTAssertEqual(o.noteOwners, [2: 1, 4: 3, 5: 3, 6: 3])

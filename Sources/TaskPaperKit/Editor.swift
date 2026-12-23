@@ -10,6 +10,8 @@ public struct EditError: Error, Equatable, LocalizedError {
 /// Every other line of the file is left exactly as it was.
 public enum Edit {
     public enum Position { case start, end }
+    /// Beside another item, or first in the project or task it is dropped on.
+    public enum Place { case before, after, inside }
 
     /// Adds `@started`, and `@doing(id)` when the item is being linked to a `doing` entry.
     case start(Item, doingID: String? = nil)
@@ -34,6 +36,8 @@ public enum Edit {
     case note(Item, String)
     /// Moves an item, with everything below it, to the end of a project's own items.
     case move(Item, to: Item)
+    /// Moves a task, with its notes and subtasks, to a place relative to another task or a project.
+    case place(Item, Place, Item)
 
     public func apply(to source: String, now: Date = Date()) throws -> String {
         // Swift treats CRLF as one character, so edit with plain newlines and put CRLF back.
@@ -132,6 +136,29 @@ public enum Edit {
             }
             lines.removeSubrange(block)
             if at > end { at -= moved.count }
+            lines.insert(contentsOf: moved, at: at)
+        case .place(let item, let place, let target):
+            try Self.check(item, lines)
+            try Self.check(target, lines)
+            let outline = Outline(source)
+            let block = item.id...(outline.descendants(of: item.id).max() ?? item.id)
+            guard item.type == .task, target.type == .task || (target.type == .project && place == .inside) else { throw EditError("Only tasks can be reordered.") }
+            guard !block.contains(target.id) else { throw EditError("An item can’t be moved into itself.") }
+            var at: Int
+            var indent = Self.indentation(lines[target.id])
+            switch place {
+            case .before: at = target.id
+            case .after: at = (outline.descendants(of: target.id).max() ?? target.id) + 1
+            case .inside:
+                at = outline.items[target.id].children.first { outline.items[$0].type != .note } ?? outline.noteLines(of: target.id).upperBound
+                // na leaves some items unindented below their project; match those already there.
+                let child = outline.items[target.id].children.first { outline.items[$0].type == .task && $0 != item.id }
+                indent = child.map { Self.indentation(lines[$0]) } ?? indent + "\t"
+            }
+            let old = Self.indentation(lines[item.id])
+            let moved = lines[block].map { $0.hasPrefix(old) && !$0.allSatisfy(\.isWhitespace) ? indent + $0.dropFirst(old.count) : $0 }
+            if block.contains(at) || at == block.upperBound + 1 { at = block.lowerBound } else if at > block.upperBound { at -= moved.count }
+            lines.removeSubrange(block)
             lines.insert(contentsOf: moved, at: at)
         }
         return lines.joined(separator: crlf ? "\r\n" : "\n")

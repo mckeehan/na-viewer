@@ -21,6 +21,7 @@ struct NAViewerApp: App {
                 Button("Actual Size") { fontSize = 14 }.keyboardShortcut("0")
                 Divider()
             }
+            ItemCommands()
         }
         Settings { SettingsView(themes: themes, sidebar: sidebar, library: library) }
     }

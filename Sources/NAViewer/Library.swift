@@ -196,6 +196,7 @@ final class Library {
         case .untag(let i, let name): return "Removed @\(name) from “\(i.plainTitle)”"
         case .note(let i, _): return "Changed the note on “\(i.plainTitle)”"
         case .move(let i, let project): return "Moved “\(i.plainTitle)” to \(project.words)"
+        case .place(let i, _, _): return "Moved “\(i.plainTitle)”"
         case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }
     }

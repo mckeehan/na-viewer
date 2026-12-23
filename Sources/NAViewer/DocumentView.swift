@@ -14,6 +14,7 @@ struct DocumentView: View {
     @Binding var selection: Selection?
     @FocusState private var searching: Bool
     private var today: Date { library.now }
+    @State private var dragging: DraggedItem?
     @AppStorage("fontSize") private var chosenSize = 14.0
     private var fontSize: Double { chosenSize * theme.scale }
 
@@ -100,6 +101,7 @@ struct DocumentView: View {
                                 toggle(foldKey(section.file))
                             }
                         }
+                        let parents = Set(section.lines.compactMap(\.item.parent))
                         ForEach(section.lines) { line in
                             RowView(item: line.item, isContext: line.row.isContext,
                                     indent: max(0, line.row.indent - baseIndent), fontSize: fontSize, today: today,
@@ -107,6 +109,9 @@ struct DocumentView: View {
                                     isDeferred: line.file.outline.isDeferred(line.item.id, now: today),
                                     fold: fold(line), isSelected: selected.map { $0.item.id == line.item.id && $0.file.url == line.file.url } ?? false,
                                     select: { select(line) }, perform: { edit in Task { await library.perform(edit, on: line.file.url) } })
+                                .modifier(Reorderable(item: line.item, file: line.file, hasItemsBelow: parents.contains(line.item.id), dragging: $dragging) { item, place in
+                                    Task { await library.perform(.place(item, place, line.item), on: line.file.url) }
+                                })
                                 .disabled(library.isBusy)
                         }
                     }
@@ -160,6 +165,7 @@ struct DocumentView: View {
                 .padding(.vertical, 6)
             }
         }
+        .focusedSceneValue(\.moveItem, MoveItem(up: mover(-1, results), down: mover(1, results)))
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
         .onOpenURL { if let q = TagLink.query(from: $0) { query = q } }
     }
@@ -171,6 +177,15 @@ struct DocumentView: View {
         guard let item = ([line.item.id] + outline.ancestors(of: line.item.id)).map({ outline.items[$0] }).first(where: { $0.type != .note }) else { return }
         if let selection, let current = library.find(selection), current.file.url == line.file.url, current.item.id == item.id { return }
         selection = Selection(file: line.file.url, ref: ItemRef(item, in: outline))
+    }
+
+    /// What moves the selected action past the one listed above (-1) or below (1) it, among those at its own level.
+    private func mover(_ step: Int, _ results: Results) -> (() -> Void)? {
+        guard !library.isBusy, let selection, let (file, item) = library.find(selection), item.type == .task,
+              let section = results.sections.first(where: { $0.file.url == file.url }) else { return nil }
+        let level = section.lines.map(\.item).filter { $0.type == .task && $0.parent == item.parent }
+        guard let i = level.firstIndex(where: { $0.id == item.id }), level.indices.contains(i + step) else { return nil }
+        return { Task { await library.perform(.place(item, step < 0 ? .before : .after, level[i + step]), on: file.url) } }
     }
 
     private func fold(_ line: Line) -> RowView.Fold? {
