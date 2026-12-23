@@ -1,7 +1,7 @@
 import SwiftUI
 import TaskPaperKit
 
-/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, Review, then More with the other searches.
+/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, Review, Forecast, then More with the other searches.
 struct Rail: View {
     let library: Library
     let sidebar: SidebarStore
@@ -29,7 +29,8 @@ struct Rail: View {
         + rows.map(entry)
         + [Entry(id: ContentView.tags, title: "Tags", icon: "tag.fill", color: .purple, help: "Tags from every todo file")]
         + [Entry(id: ReviewView.id, title: "Review", icon: "cup.and.saucer.fill", color: .brown, count: library.reviews(every: usual).count(where: \.review.isDue),
-                 help: "Projects to look over")]
+                 help: "Projects to look over"),
+           Entry(id: ForecastView.id, title: "Forecast", icon: "calendar", color: .teal, help: "What the coming days hold")]
         + (current.map { [entry($0)] } ?? [])
     }
 

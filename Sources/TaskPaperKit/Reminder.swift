@@ -25,11 +25,8 @@ public struct Reminder: Equatable, Identifiable {
         struct Moment: Hashable { let date: Date, hasTime: Bool }
         var moments: [Moment: [Entry]] = [:]
         for (url, outline) in files {
-            for item in outline.items where item.type != .note && item.state != .done && item.state != .cancelled {
-                guard let due = item.due, !outline.ancestors(of: item.id).contains(where: {
-                    let above = outline.items[$0]
-                    return above.state == .done || above.state == .cancelled || (above.type == .project && above.title == "Archive")
-                }) else { continue }
+            for item in outline.items where item.type != .note {
+                guard let due = item.due, outline.isLive(item.id) else { continue }
                 let date = due.hasTime ? due.date : Calendar.current.date(bySettingHour: dayTime / 60, minute: dayTime % 60, second: 0, of: due.date) ?? due.date
                 moments[Moment(date: date, hasTime: due.hasTime), default: []].append(Entry(file: url, text: item.text, words: item.words))
             }

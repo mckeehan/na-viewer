@@ -5,6 +5,8 @@ A Mac viewer for the TaskPaper files that [na](https://github.com/ttscoff/na) ke
     ./scripts/build-app.sh   # builds dist/NA Viewer.app
     swift test
 
+The build is signed with your Apple Development certificate if you have one, so that macOS remembers permissions such as calendar access between builds. `SIGN_IDENTITY` picks another; `-` signs without one.
+
 - The file list is na's own registry, `~/Library/Application Support/na/tdlist.txt`. Deleted files are skipped. Badges count open `@na` items outside Archive.
 - Changes on disk show up within about a second.
 - Searches come from `Title @search(query)` lines in the file. The query syntax is TaskPaper 3's; `Sources/TaskPaperKit/Query.swift` lists the deliberate differences.
@@ -13,6 +15,7 @@ A Mac viewer for the TaskPaper files that [na](https://github.com/ttscoff/na) ke
 - The circle beside a task is open, half filled (`@started`, `@doing`), checked (`@done`), crossed (`@cancelled`), paused (`@waiting`, `@hold`, `@blocked`) or dotted (`@maybe`, `@someday`). Clicking it finishes the task. Unchecking removes `@done`, `@started` and `@doing`, or undoes the finish exactly if that was the last change.
 - The icon rail on the far left holds Todos, the views that gather actions from every file, and Tags (⌘1, ⌘2, …). Views are the values in `ActionView.builtin` (`Sources/NAViewer/ActionView.swift`): a title, an icon, a color and a search.
 - Tags lists every tag across the files and counts unfinished items; Include finished adds done and cancelled ones.
+- Forecast lists the next 28 days, after anything past due: items due that day, those tagged `@today`, items whose `@defer` date arrives, and, once turned on, events from the Mac's calendars. Choosing a day on the left scrolls to it; its badge counts what is due. Finished, cancelled and archived items are left out.
 - Reminders, when turned on in Settings, are Mac notifications for unfinished items as their `@due` date arrives: at its time, or at an hour you choose for items due on a day. Items due at the same moment share one. Clicking it opens Today, and the item's details. The next 60 are handed to macOS, which shows them even while the app is closed; changes made to the files meanwhile are picked up the next time it is open.
 - Review lists the projects that have open actions directly in them, each due for a look every week unless you choose otherwise, for all in Settings or for one in Review or its details. Each says how many next actions it has; one with things to do but nothing tagged `@na` is flagged (in files that never use `@na`, whatever can be done now counts). Mark Reviewed (⌘R) records today and moves on. Archive and finished projects are left out.
 - Review dates are kept in the todo file, in a `Project Reviews:` section with one line per project, such as `Home:Garden @review(every 2 weeks) @reviewed(2026-12-23)`. They aren't tags on the project itself because na doesn't recognize a project whose line has tags. Renaming a project here keeps its dates; renaming it elsewhere makes it due again.
@@ -33,6 +36,7 @@ Open them with ⌘, or the gear at the bottom left.
 
 - **Use doing**: turn off to leave your `doing` log alone. Starting, pausing and finishing then only change the todo file.
 - **Remind me when something is due**: off at first. macOS asks for permission when you turn it on.
+- **Show calendar events in Forecast**: off at first. macOS asks for permission when you turn it on. Calendars can be hidden one by one. Events are only read.
 - **Review projects**: how often projects without a schedule of their own come up for review, or only those that have one.
 - **Left Panel**: choose which searches are icons in the left panel, with their names, icons, colors and order. Edit also sets whether a search hides deferred items. The others are under More.
 - **Themes**: System, Light, Dark and a few built-in color themes, plus your own. TaskPaper stylesheets (`.less`) work as they are. Those in `~/Library/Application Support/TaskPaper/StyleSheets` are listed automatically; Add Theme copies others to `~/Library/Application Support/NA Viewer/Themes`. Edited files are read again when you return to the app.

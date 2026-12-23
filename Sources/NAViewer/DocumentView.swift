@@ -159,23 +159,8 @@ struct DocumentView: View {
         searching = false
         let outline = line.file.outline
         guard let item = ([line.item.id] + outline.ancestors(of: line.item.id)).map({ outline.items[$0] }).first(where: { $0.type != .note }) else { return }
-        func isThis(_ selection: Selection) -> Bool { library.find(selection).map { $0.file.url == line.file.url && $0.item.id == item.id } ?? false }
-        let keys = extending ? NSEvent.modifierFlags : []
-        // Only tasks are changed together, so that a project isn't caught up in it.
-        let tasks = item.type == .task && selection.allSatisfy { library.find($0)?.item.type == .task }
-        if keys.contains(.command), tasks {
-            if let i = selection.firstIndex(where: isThis) { selection.remove(at: i) } else { selection.append(Selection(file: line.file.url, ref: ItemRef(item, in: outline))) }
-        } else if keys.contains(.shift), tasks, let anchor = selection.last.flatMap(library.find) {
-            let listed = results.sections.flatMap(\.lines).filter { $0.item.type == .task && !$0.row.isContext }
-            guard let from = listed.firstIndex(where: { $0.item.id == anchor.item.id && $0.file.url == anchor.file.url }),
-                  let to = listed.firstIndex(where: { $0.id == line.id }) else { return }
-            let already = selection.compactMap(library.find)
-            // The one clicked first stays last, so another Shift-click counts from it again.
-            selection.insert(contentsOf: listed[min(from, to)...max(from, to)].filter { new in !already.contains { $0.item.id == new.item.id && $0.file.url == new.file.url } }
-                .map { Selection(file: $0.file.url, ref: ItemRef($0.item, in: $0.file.outline)) }, at: 0)
-        } else if selection.count != 1 || !isThis(selection[0]) {
-            selection = [Selection(file: line.file.url, ref: ItemRef(item, in: outline))]
-        }
+        let listed = results.sections.flatMap(\.lines).filter { !$0.row.isContext }.map { (file: $0.file, item: $0.item) }
+        selection = library.selecting(item, in: line.file, from: selection, listed: listed, keys: extending ? NSEvent.modifierFlags : [])
     }
 
     private func isSelected(_ line: Line, _ selected: [(file: TodoFile, items: [Item])]) -> Bool {
@@ -284,6 +269,8 @@ struct RowView: View {
     /// Selects it, along with others when ⌘ or ⇧ is held and that is allowed here.
     let select: (Bool) -> Void
     let perform: (Edit) -> Void
+    /// Where it is, for lists that don't show its project above it.
+    var place: String?
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -301,12 +288,14 @@ struct RowView: View {
                         .foregroundStyle(titleStyle(look))
                         .fixedSize(horizontal: false, vertical: true)
                     if item.tags.contains(where: { $0.name != "flagged" }) { ItemTags(item: item, isClosed: isClosed, today: today, fontSize: fontSize) }
+                    if let place { Text(place).font(.system(size: fontSize * 0.8)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 buttons
             } else {
                 Text(ItemText.styled(item, theme: theme)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
                 if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
+                if let place { Text(place).font(.system(size: fontSize * 0.8)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 8) }
                 Spacer(minLength: 8)
                 if hasNote { noteButton }
             }

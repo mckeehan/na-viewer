@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import TaskPaperKit
 
@@ -385,6 +385,29 @@ extension Library {
     func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {
         guard let file = files.first(where: { $0.url == selection.file }) else { return nil }
         return selection.ref.find(in: file.outline).map { (file, $0) }
+    }
+
+    /// The selection after clicking an item: that item alone, or with ⌘ or ⇧ held, along with others in the list.
+    func selecting(_ item: Item, in file: TodoFile, from old: [Selection], listed: [(file: TodoFile, item: Item)], keys: NSEvent.ModifierFlags) -> [Selection] {
+        func isSame(_ a: (file: TodoFile, item: Item), _ b: (file: TodoFile, item: Item)) -> Bool { a.item.id == b.item.id && a.file.url == b.file.url }
+        func isThis(_ selection: Selection) -> Bool { find(selection).map { isSame($0, (file, item)) } ?? false }
+        let new = Selection(file: file.url, ref: ItemRef(item, in: file.outline))
+        // Only tasks are changed together, so that a project isn't caught up in it.
+        let tasks = item.type == .task && old.allSatisfy { find($0)?.item.type == .task }
+        if keys.contains(.command), tasks { return old.contains(where: isThis) ? old.filter { !isThis($0) } : old + [new] }
+        if keys.contains(.shift), tasks, let anchor = old.last.flatMap(find) {
+            let listed = listed.filter { $0.item.type == .task }
+            guard let from = listed.firstIndex(where: { isSame($0, anchor) }), let to = listed.firstIndex(where: { isSame($0, (file, item)) }) else { return old }
+            // The one clicked first stays last, so another Shift-click counts from it again.
+            var taken = old.compactMap(find)
+            let added = listed[min(from, to)...max(from, to)].filter { new in
+                guard !taken.contains(where: { isSame($0, new) }) else { return false }
+                taken.append(new)
+                return true
+            }
+            return added.map { Selection(file: $0.file.url, ref: ItemRef($0.item, in: $0.file.outline)) } + old
+        }
+        return old.count == 1 && isThis(old[0]) ? old : [new]
     }
 
     /// The selected items that still exist, by file and in file order.

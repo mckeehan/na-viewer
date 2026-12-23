@@ -5,6 +5,8 @@ struct ContentView: View {
     let library: Library
     let sidebar: SidebarStore
     let reminders: Reminders
+    let calendars: Calendars
+    @AppStorage(Calendars.setting) private var showsEvents = false
     @AppStorage(Reminders.setting) private var reminds = false
     @AppStorage(Reminders.dayTime) private var reminderTime = Reminders.usualDayTime
     @AppStorage("selectedView") private var selectedView = ContentView.todos
@@ -29,6 +31,7 @@ struct ContentView: View {
     @State private var reviewing: ReviewView.Project?
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
     private var isReview: Bool { selectedView == ReviewView.id }
+    private var isForecast: Bool { selectedView == ForecastView.id }
     /// The project under review, which is where new actions go.
     private var reviewed: ReviewView.Row? { isReview ? ReviewView.current(library.reviews(every: reviewEvery), reviewing) : nil }
 
@@ -43,15 +46,15 @@ struct ContentView: View {
         isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : sidebar.rows(library.savedSearches).first { $0.id == selectedView && $0.problem == nil }?.view
     }
     private var railSelection: Binding<String> {
-        Binding(get: { isTags || isReview || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
+        Binding(get: { isTags || isReview || isForecast || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
     }
     private var isAll: Bool { selectedFile == Self.allFiles }
     private var files: [TodoFile] {
         if let reviewed { return [reviewed.file] }
-        return view != nil || isReview || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
+        return view != nil || isReview || isForecast || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
     }
-    private var title: String { isReview ? "Review" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
-    private var singleFile: TodoFile? { view == nil && !isReview && !isAll ? files.first : nil }
+    private var title: String { isReview ? "Review" : isForecast ? "Forecast" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
+    private var singleFile: TodoFile? { view == nil && !isReview && !isForecast && !isAll ? files.first : nil }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -59,6 +62,12 @@ struct ContentView: View {
             Divider()
             if isTags {
                 tags
+            } else if isForecast {
+                ForecastView(library: library, calendars: calendars, selection: $selection) { tag in
+                    (selectedView, selectedFile) = (Self.todos, Self.allFiles)
+                    // Changing the file sets its own search first.
+                    DispatchQueue.main.async { query = tag }
+                }
             } else if isReview {
                 ReviewView(library: library, chosen: $reviewing, selection: $selection)
             } else if let view {
@@ -87,14 +96,14 @@ struct ContentView: View {
             if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil ? $focus : .constant(nil))
+            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isForecast ? $focus : .constant(nil))
         }
         .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
         .modifier(Requests(library: library, files: files, selection: $selection))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
-            if !isAll, files.isEmpty, view == nil, !isReview { selectedFile = Self.allFiles }
+            if !isAll, files.isEmpty, view == nil, !isReview, !isForecast { selectedFile = Self.allFiles }
             selection = selection.compactMap { old in
                 library.find(old).map { file, item in
                     var new = old
@@ -109,7 +118,9 @@ struct ContentView: View {
         .onChange(of: ReminderKey(files: library.files, isOn: reminds, time: reminderTime, day: Calendar.current.startOfDay(for: library.now)), initial: true) { _, key in
             reminders.sync(key.files, isOn: key.isOn, dayTime: key.time)
         }
+        .task(id: showsEvents ? ForecastView.span(library.now) : nil) { await calendars.show(showsEvents ? ForecastView.span(library.now) : nil) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if calendars.isDenied { Task { await calendars.show(showsEvents ? ForecastView.span(library.now) : nil) } }
             // Notifications may have been allowed in System Settings meanwhile.
             if reminders.isDenied { reminders.sync(library.files, isOn: reminds, dayTime: reminderTime) }
         }

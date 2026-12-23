@@ -7,12 +7,13 @@ struct SettingsView: View {
     let sidebar: SidebarStore
     let library: Library
     let reminders: Reminders
+    let calendars: Calendars
     static let tab = "settingsTab"
     @AppStorage(SettingsView.tab) private var tab = "general"
 
     var body: some View {
         TabView(selection: $tab) {
-            GeneralSettings(library: library, reminders: reminders).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            GeneralSettings(library: library, reminders: reminders, calendars: calendars).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
             SidebarSettings(store: sidebar, library: library).tabItem { Label("Left Panel", systemImage: "sidebar.left") }.tag("sidebar")
             ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }.tag("themes")
         }
@@ -23,6 +24,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     let library: Library
     let reminders: Reminders
+    let calendars: Calendars
     @AppStorage(Doing.setting) private var usesDoing = true
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
 
@@ -42,6 +44,7 @@ private struct GeneralSettings: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ReminderSettings(reminders: reminders)
+            CalendarSettings(calendars: calendars)
             Section {
                 Picker("Review projects", selection: $reviewEvery) {
                     ForEach(ReviewView.choices, id: \.self) { Text($0.capitalizedFirst).tag($0) }
