@@ -1,10 +1,12 @@
 import SwiftUI
 import TaskPaperKit
 
-/// The compact strip of icons on the far left: Todos, Tags, then the views that gather actions from every file.
+/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, then More with the other searches.
 struct Rail: View {
     let library: Library
+    let sidebar: SidebarStore
     @Binding var selection: String
+    @State private var showingMore = false
 
     static let width = 84.0
 
@@ -20,26 +22,34 @@ struct Rail: View {
         var help: String
     }
 
-    private var entries: [Entry] {
+    /// `current` is a search opened from More, which has an icon only while it is open.
+    private func entries(_ rows: [SidebarStore.Row], current: SidebarStore.Row?) -> [Entry] {
         [Entry(id: ContentView.todos, title: "Todos", icon: "checklist", color: .blue, help: "Todo files and their projects")]
-        + ActionView.all.map { view in
-            Entry(id: view.id, title: view.title, icon: view.icon, color: view.tint.color,
-                  count: library.count(view.query), help: view.query)
-        }
+        + rows.map(entry)
         + [Entry(id: ContentView.tags, title: "Tags", icon: "tag.fill", color: .purple, help: "Tags from every todo file")]
+        + (current.map { [entry($0)] } ?? [])
+    }
+
+    private func entry(_ row: SidebarStore.Row) -> Entry {
+        Entry(id: row.id, title: row.view.title, icon: row.view.icon, color: row.view.tint.color,
+              count: library.count(row.view.query), help: "\(row.view.title): \(row.source)")
     }
 
     var body: some View {
         let _ = today
+        let rows = sidebar.rows(library.savedSearches)
+        let shown = rows.filter { $0.isShown && $0.problem == nil }
+        let others = rows.filter { !$0.isShown || $0.problem != nil }
         ScrollView(showsIndicators: false) {
             VStack(spacing: 4) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                ForEach(Array(entries(shown, current: others.first { $0.id == selection && $0.problem == nil }).enumerated()), id: \.element.id) { index, entry in
                     if index < 9 {
                         button(entry).keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     } else {
                         button(entry)
                     }
                 }
+                if !others.isEmpty { more(others) }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
@@ -60,9 +70,16 @@ struct Rail: View {
         .background(SidebarBackground())
     }
 
-    private func button(_ entry: Entry) -> some View {
+    private func more(_ rows: [SidebarStore.Row]) -> some View {
+        button(Entry(id: "more", title: "More", icon: "ellipsis.circle", color: .secondary, help: "More searches")) { showingMore = true }
+            .popover(isPresented: $showingMore, arrowEdge: .trailing) {
+                MoreList(rows: rows, library: library, selection: selection, select: { selection = $0 }) { showingMore = false }
+            }
+    }
+
+    private func button(_ entry: Entry, action: (() -> Void)? = nil) -> some View {
         let selected = selection == entry.id
-        return Button { selection = entry.id } label: {
+        return Button { if let action { action() } else { selection = entry.id } } label: {
             VStack(spacing: 5) {
                 Image(systemName: entry.icon)
                     .font(.system(size: 21, weight: .medium))
@@ -83,7 +100,8 @@ struct Rail: View {
                 Text(entry.title)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(selected ? .primary : .secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)

@@ -22,6 +22,8 @@ struct TodoFile: Identifiable, Equatable {
 final class Library {
     private(set) var files: [TodoFile] = []
     private(set) var registryFound = true
+    /// The searches saved with `na … --save`, by name.
+    private(set) var savedSearches: [NaSearch] = []
     private(set) var lastChange: Change?
     var error: String?
     private var timer: Timer?
@@ -67,6 +69,8 @@ final class Library {
             .compactMap { path in Self.load(URL(filePath: path), cached: known[URL(filePath: path)]) }
             .sorted { ($0.name.lowercased(), $0.url.path) < ($1.name.lowercased(), $1.url.path) }
         if updated != files { files = updated }
+        let searches = Self.loadSearches(savedSearches)
+        if searches != savedSearches { savedSearches = searches }
     }
 
     /// Makes an edit, along with its counterpart in `doing` when the item is linked to an entry.
@@ -189,6 +193,19 @@ final class Library {
         }
     }
 
+    /// na keeps each saved search in a text file of its own.
+    private static func loadSearches(_ known: [NaSearch]) -> [NaSearch] {
+        let folder = registry.deletingLastPathComponent().appending(path: "searches")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasSuffix(".txt") && !$0.hasPrefix(".") }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .compactMap { file in
+                guard let text = try? String(contentsOf: folder.appending(path: file), encoding: .utf8) else { return nil }
+                let name = String(file.dropLast(4)), command = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return known.first { $0.name == name && $0.command == command } ?? NaSearch(name: name, command: command)
+            }
+    }
+
     /// Returns nil for files that have since been deleted; na leaves those in its list.
     private static func load(_ url: URL, cached: TodoFile?) -> TodoFile? {
         guard let info = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -209,12 +226,14 @@ enum Filters {
     static let inProgress = "(@started or @doing) and \(notFinished)"
     /// Marked for today, due today, or overdue.
     static let today = "(@today or @due < tomorrow) and \(notFinished)"
+    static let flagged = "@flagged and \(notFinished)"
+    static let notDone = "@type = task and \(notFinished)"
     static let builtin = [
         (title: "Next Actions", icon: "arrow.right.circle", query: next),
         (title: "In Progress", icon: "circle.lefthalf.filled", query: inProgress),
         (title: "Today", icon: "star", query: today),
-        (title: "Flagged", icon: "flag", query: "@flagged and \(notFinished)"),
-        (title: "Not Done", icon: "circle", query: "@type = task and not @done and not @cancelled and not @canceled"),
+        (title: "Flagged", icon: "flag", query: flagged),
+        (title: "Not Done", icon: "circle", query: notDone),
         (title: "Done", icon: "checkmark.circle", query: "@done"),
     ]
 }

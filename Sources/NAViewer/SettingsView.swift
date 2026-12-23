@@ -3,12 +3,16 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     let themes: ThemeStore
+    let sidebar: SidebarStore
     let library: Library
+    static let tab = "settingsTab"
+    @AppStorage(SettingsView.tab) private var tab = "general"
 
     var body: some View {
-        TabView {
-            GeneralSettings(library: library).tabItem { Label("General", systemImage: "gearshape") }
-            ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }
+        TabView(selection: $tab) {
+            GeneralSettings(library: library).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            SidebarSettings(store: sidebar, library: library).tabItem { Label("Left Panel", systemImage: "sidebar.left") }.tag("sidebar")
+            ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }.tag("themes")
         }
         .frame(width: 540)
     }

@@ -22,6 +22,7 @@ A Mac viewer for the TaskPaper files that [na](https://github.com/ttscoff/na) ke
 Open them with ⌘, or the gear at the bottom left.
 
 - **Use doing**: turn off to leave your `doing` log alone. Starting, pausing and finishing then only change the todo file.
+- **Left Panel**: choose which searches are icons in the left panel, with their names, icons, colors and order. The others are under More.
 - **Themes**: System, Light, Dark and a few built-in color themes, plus your own. TaskPaper stylesheets (`.less`) work as they are. Those in `~/Library/Application Support/TaskPaper/StyleSheets` are listed automatically; Add Theme copies others to `~/Library/Application Support/NA Viewer/Themes`. Edited files are read again when you return to the app.
 
 A theme can be as short as this:
@@ -35,3 +36,13 @@ run[tag="data-errand"] { color: black; background-color: greenyellow; }
 ```
 
 Used from a stylesheet: variables, arithmetic, color functions, nesting and attribute selectors; `editor` text, background, caret (accent) and selection colors and font; `sidebar` background; and for `item`, `run[content]`, `run[link]` and `run[tag]`, colors, plus font, weight, italics and strikethrough for item text. Line height, handles, guide lines, mixins and `@import` are ignored.
+
+## Searches saved in na
+
+Searches saved with `na next --save` appear under More by themselves, read from `~/Library/Application Support/na/searches`. Their commands are never run: the app translates them, so they stay live and cover every todo file, whatever folder or depth they were saved with. Results match `na saved run`, except that cancelled items are left out unless the search has `--done` or mentions them, and dates such as `due<today` are compared as dates.
+
+One saved under a built-in search's name, such as `today` or `in_progress`, takes its place.
+
+na compares dates as text, so `@due < tomorrow` finds every due date there. Let the shell work out the day instead, which the app reads too: `@due < $(date -v+1d +%F)`. To save that, write the search's file by hand, as `--save` would store today's answer.
+
+Supported: a filter, `--search` (with `--exact`, `--regex` and `--no-search-notes`), `--tagged`, `--priority`, `--project`, `--tag` and `--done`. A search using something else, such as `--in`, `--file` or `--first-available`, is listed with the reason it can't be shown.

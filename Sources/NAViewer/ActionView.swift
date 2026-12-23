@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// A saved search across every todo file, shown as an icon in the leftmost rail.
-/// The rail and the results are driven entirely by these values, so user-defined views only need to be added to `all`.
+/// The rail and the results are driven entirely by these values. `SidebarStore` adds the searches saved in na.
 struct ActionView: Identifiable, Hashable, Codable {
-    enum Tint: String, Codable {
-        case blue, orange, purple, green, red, yellow, gray
+    enum Tint: String, Codable, CaseIterable {
+        case red, orange, yellow, green, teal, blue, purple, pink, gray
 
         var color: Color {
             switch self {
@@ -15,6 +15,8 @@ struct ActionView: Identifiable, Hashable, Codable {
             case .red: .red
             case .yellow: .yellow
             case .gray: .gray
+            case .teal: .teal
+            case .pink: .pink
             }
         }
     }
@@ -36,7 +38,20 @@ struct ActionView: Identifiable, Hashable, Codable {
         id: "today", title: "Today", icon: "star.fill", tint: .yellow, query: Filters.today,
         emptyTitle: "Nothing for Today", emptyMessage: "Actions tagged @today, due today or overdue appear here.")
 
-    static let all = [inProgress, today]
+    /// In the panel until the user chooses otherwise. The other searches start under More.
+    static let shownAtFirst: Set = [inProgress.id, today.id]
+
+    static let builtin = [
+        inProgress, today,
+        ActionView(id: "next", title: "Next Actions", icon: "arrow.right.circle", tint: .blue, query: Filters.next,
+                   emptyTitle: "No Next Actions", emptyMessage: "Open actions tagged @na appear here."),
+        ActionView(id: "flagged", title: "Flagged", icon: "flag.fill", tint: .orange, query: Filters.flagged,
+                   emptyTitle: "Nothing Flagged", emptyMessage: "Actions tagged @flagged appear here until they are done."),
+        ActionView(id: "not-done", title: "Not Done", icon: "circle", tint: .gray, query: Filters.notDone,
+                   emptyTitle: "Everything Is Done", emptyMessage: "Every action in your todo files is done or cancelled."),
+        ActionView(id: "done", title: "Done", icon: "checkmark.circle", tint: .green, query: "@done",
+                   emptyTitle: "Nothing Done", emptyMessage: "Actions you finish appear here."),
+    ]
 
     /// The items carrying one tag, for the Tags screen.
     static func tag(_ name: String, includeFinished: Bool) -> ActionView {

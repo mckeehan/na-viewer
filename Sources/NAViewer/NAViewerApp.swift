@@ -4,11 +4,12 @@ import SwiftUI
 struct NAViewerApp: App {
     @State private var library = Library()
     @State private var themes = ThemeStore()
+    @State private var sidebar = SidebarStore()
     @AppStorage("fontSize") private var fontSize = 14.0
 
     var body: some Scene {
         Window("NA Viewer", id: "main") {
-            ContentView(library: library)
+            ContentView(library: library, sidebar: sidebar)
                 .themed(themes.current)
                 .frame(minWidth: 860, minHeight: 400)
         }
@@ -21,6 +22,6 @@ struct NAViewerApp: App {
                 Divider()
             }
         }
-        Settings { SettingsView(themes: themes, library: library) }
+        Settings { SettingsView(themes: themes, sidebar: sidebar, library: library) }
     }
 }

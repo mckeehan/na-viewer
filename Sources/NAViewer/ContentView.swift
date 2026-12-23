@@ -3,6 +3,7 @@ import TaskPaperKit
 
 struct ContentView: View {
     let library: Library
+    let sidebar: SidebarStore
     @AppStorage("selectedView") private var selectedView = ContentView.todos
     @AppStorage("selectedFile") private var selectedFile = ContentView.allFiles
     @State private var query = ""
@@ -30,7 +31,7 @@ struct ContentView: View {
         return names.first { library.count(ActionView.tag($0, includeFinished: includeFinished).query) > 0 } ?? names.first
     }
     private var view: ActionView? {
-        isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : ActionView.all.first { $0.id == selectedView }
+        isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : sidebar.rows(library.savedSearches).first { $0.id == selectedView && $0.problem == nil }?.view
     }
     private var railSelection: Binding<String> {
         Binding(get: { isTags || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
@@ -44,7 +45,7 @@ struct ContentView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Rail(library: library, selection: railSelection)
+            Rail(library: library, sidebar: sidebar, selection: railSelection)
             Divider()
             if isTags {
                 tags
