@@ -6,7 +6,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "TaskPaperKit"),
-        .executableTarget(name: "NAViewer", dependencies: ["TaskPaperKit"]),
+        // The web API's requests and answers, and the page for phones, which is built into the program.
+        .target(name: "NAWeb", dependencies: ["TaskPaperKit"], resources: [.embedInCode("Page")]),
+        .executableTarget(name: "NAViewer", dependencies: ["TaskPaperKit", "NAWeb"]),
         .testTarget(name: "TaskPaperKitTests", dependencies: ["TaskPaperKit"]),
+        .testTarget(name: "NAWebTests", dependencies: ["NAWeb"]),
     ]
 )

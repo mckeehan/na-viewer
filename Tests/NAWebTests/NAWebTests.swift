@@ -1,0 +1,126 @@
+import XCTest
+import TaskPaperKit
+@testable import NAWeb
+
+final class HTTPTests: XCTestCase {
+    private func read(_ text: String) throws -> HTTPRequest? { try HTTPRequest.read(Data(text.utf8)) }
+    private func status(_ text: String) -> Int? {
+        do { _ = try read(text); return nil } catch { return (error as? HTTPResponse)?.status }
+    }
+
+    func testReadsARequest() throws {
+        let whole = "POST /api/list?view=na%3Awork&q=a+b HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer abc\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{\"a\":\"é\"}"
+        // Arriving in pieces: nothing until the last byte.
+        for n in 0..<whole.utf8.count { if n != whole.utf8.count - 1 { XCTAssertNil(try HTTPRequest.read(Data(whole.utf8.prefix(n)))) } }
+        let request = try XCTUnwrap(read(whole))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.path, "/api/list")
+        XCTAssertEqual(request.query, ["view": "na:work", "q": "a b"])
+        XCTAssertEqual(request.key, "abc")
+        XCTAssertEqual(request.body.count, 9)
+    }
+
+    func testRefusesWhatItCantRead() {
+        XCTAssertEqual(status("nonsense\r\n\r\n"), 400)
+        XCTAssertEqual(status("GET http://elsewhere/ HTTP/1.1\r\n\r\n"), 400)
+        XCTAssertEqual(status("GET / HTTP/1.1\r\nBad Name: x\r\n\r\n"), 400)
+        for length in ["-1", "+5", "x", "", "99999999999999999999"] { XCTAssertEqual(status("POST / HTTP/1.1\r\nContent-Length: \(length)\r\n\r\n"), 400, length) }
+        XCTAssertEqual(status("POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n"), 400)
+        XCTAssertEqual(status("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"), 411)
+        XCTAssertEqual(status("POST / HTTP/1.1\r\nContent-Length: 9999999\r\n\r\n"), 413)
+        XCTAssertEqual(status("GET / HTTP/1.1\r\nX: " + String(repeating: "a", count: 20_000)), 431)
+    }
+
+    func testOnlyTakesJSON() throws {
+        let form = try XCTUnwrap(read("POST / HTTP/1.1\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{}"))
+        XCTAssertThrowsError(try form.json([String: String].self)) { XCTAssertEqual(($0 as? HTTPResponse)?.status, 415) }
+    }
+}
+
+final class DeviceTests: XCTestCase {
+    func testKeys() throws {
+        let (device, key) = Device.new("  My\niPhone ")
+        XCTAssertEqual(device.name, "My iPhone")
+        XCTAssertGreaterThan(key.count, 40)
+        XCTAssertTrue(device.has(key))
+        XCTAssertFalse(device.has(key + "x"))
+        XCTAssertFalse(device.has(""))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(device), as: UTF8.self).contains(key))
+        XCTAssertNotEqual(Device.new("a").key, Device.new("a").key)
+    }
+
+    func testPairingCodeEnds() {
+        let now = Date()
+        var code = PairingCode(now: now)
+        XCTAssertTrue(code.accepts(code.spaced.lowercased(), now: now))
+        XCTAssertFalse(code.accepts(code.code, now: now.addingTimeInterval(301)))
+        for _ in 0..<10 { XCTAssertFalse(code.accepts("nope", now: now)) }
+        XCTAssertFalse(code.accepts(code.code, now: now))
+    }
+}
+
+final class MessageTests: XCTestCase {
+    private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 15))!
+    private let text = "Inbox:\nHome:\n\t- paint @na @due(2026-12-24) @color(red)\n\t\tby the door\n\t\t- buy paint\n\tGarden:\n\t\t- dig\n\t\t- dig\nProject Reviews:\n\tHome:Garden @onhold\n"
+
+    private func change(_ json: String, in source: String? = nil) throws -> String {
+        let source = source ?? text, outline = Outline(source)
+        let change = try JSONDecoder().decode(WebChange.self, from: Data(json.utf8))
+        return try change.edit(in: outline, now: now)?.apply(to: source, now: now) ?? source
+    }
+    private func add(_ json: String) throws -> String {
+        try JSONDecoder().decode(WebAddition.self, from: Data(json.utf8)).edit(in: Outline(text), now: now).apply(to: text, now: now)
+    }
+    private let paint = #""file":"f","line":2,"text":"- paint @na @due(2026-12-24) @color(red)""#
+
+    func testAnItem() {
+        let outline = Outline(text)
+        let item = WebItem(outline.items[2], in: outline, file: "f", now: now)
+        XCTAssertEqual([item.title, item.project, item.note, item.state, item.due?.label], ["paint", "Home", "by the door", "open", "Tomorrow"])
+        XCTAssertEqual(item.tags, [.init(name: "color", value: "red")])
+        XCTAssertTrue(item.isNext)
+        XCTAssertEqual(WebItem(outline.items[4], in: outline, file: "f", now: now).depth, 1)
+        let dig = WebItem(outline.items[6], in: outline, file: "f", now: now)
+        XCTAssertEqual(dig.project, "Home:Garden")
+        XCTAssertTrue(dig.isWaiting)
+    }
+
+    func testChanges() throws {
+        XCTAssertTrue(try change("{\(paint),\"state\":\"done\"}").contains("@color(red) @done(2026-12-23 15:00)"))
+        XCTAssertTrue(try change("{\(paint),\"title\":\"paint wall\"}").contains("- paint wall @na"))
+        XCTAssertTrue(try change("{\(paint),\"due\":\"tomorrow +1 day\"}").contains("@due(2026-12-25)"))
+        XCTAssertFalse(try change("{\(paint),\"due\":\"\"}").contains("@due"))
+        XCTAssertTrue(try change("{\(paint),\"isToday\":true}").contains("@color(red) @today\n"))
+        XCTAssertFalse(try change("{\(paint),\"isNext\":false}").contains("@na"))
+        XCTAssertEqual(try change("{\(paint),\"isNext\":true}"), text)
+        XCTAssertTrue(try change("{\(paint),\"project\":\"Inbox\"}").hasPrefix("Inbox:\n\t- paint"))
+        XCTAssertTrue(try change("{\(paint),\"note\":\"one\\ntwo\"}").contains("\t\tone\n\t\ttwo\n"))
+        // Line breaks can't smuggle in lines of their own.
+        XCTAssertTrue(try change("{\(paint),\"title\":\"a\\nEvil:\"}").contains("- a Evil: @na"))
+        XCTAssertThrowsError(try change("{\(paint),\"note\":\"Evil:\"}"))
+        XCTAssertThrowsError(try change("{\(paint),\"due\":\"whenever\"}"))
+        XCTAssertThrowsError(try change("{\(paint),\"state\":\"gone\"}"))
+        XCTAssertThrowsError(try change("{\(paint)}"))
+        XCTAssertThrowsError(try change("{\(paint),\"isToday\":true,\"isFlagged\":true}"))
+        XCTAssertThrowsError(try change("{\(paint),\"project\":\"Project Reviews\"}"))
+    }
+
+    func testFindsTheItemOrRefuses() throws {
+        // Moved down by a line.
+        XCTAssertTrue(try change("{\(paint),\"isFlagged\":true}", in: "New:\n" + text).contains("@color(red) @flagged"))
+        func status(_ json: String) -> Int? { do { _ = try change(json); return nil } catch { return (error as? HTTPResponse)?.status } }
+        XCTAssertEqual(status(#"{"file":"f","line":2,"text":"- paint","state":"done"}"#), 409)
+        // The same words twice: only when the line is right too.
+        XCTAssertNil(status(#"{"file":"f","line":7,"text":"- dig","state":"done"}"#))
+        XCTAssertEqual(status(#"{"file":"f","line":2,"text":"- dig","state":"done"}"#), 409)
+        XCTAssertEqual(status(#"{"file":"f","line":-1,"text":"- gone","state":"done"}"#), 409)
+    }
+
+    func testAdding() throws {
+        XCTAssertTrue(try add(#"{"file":"f","text":"call Sam"}"#).hasPrefix("Inbox:\n\t- call Sam @na\n"))
+        XCTAssertTrue(try add(#"{"file":"f","text":"weed","project":"Home:Garden","due":"tomorrow","isToday":true}"#).contains("\t\t- dig\n\t\t- weed @due(2026-12-24) @today @na\n"))
+        XCTAssertTrue(try add(#"{"file":"f","text":"a\nEvil:"}"#).hasPrefix("Inbox:\n\t- a Evil: @na\n"))
+        XCTAssertThrowsError(try add(#"{"file":"f","text":" "}"#))
+        XCTAssertThrowsError(try add(#"{"file":"f","text":"x","project":"Nowhere"}"#))
+    }
+}

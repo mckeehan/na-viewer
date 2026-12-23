@@ -16,6 +16,7 @@ The build is signed with your Apple Development certificate if you have one, so 
 - The icon rail on the far left holds Todos, the views that gather actions from every file, and Tags (⌘1, ⌘2, …). Views are the values in `ActionView.builtin` (`Sources/NAViewer/ActionView.swift`): a title, an icon, a color and a search.
 - Tags lists every tag across the files and counts unfinished items; Include finished adds done and cancelled ones.
 - Forecast lists the next 28 days, after anything past due: items due that day, those tagged `@today`, items whose `@defer` date arrives, and, once turned on, events from the Mac's calendars. Choosing a day on the left scrolls to it; its badge counts what is due. Finished, cancelled and archived items are left out.
+- A web app for phones, off until you turn it on in Settings > Phone, shows the same lists, files and projects, Today, Forecast and search, and adds, finishes and edits actions. See [Phone](#phone).
 - Reminders, when turned on in Settings, are Mac notifications for unfinished items as their `@due` date arrives: at its time, or at an hour you choose for items due on a day. Items due at the same moment share one. Clicking it opens Today, and the item's details. The next 60 are handed to macOS, which shows them even while the app is closed; changes made to the files meanwhile are picked up the next time it is open.
 - Review lists the projects that have open actions directly in them, each due for a look every week unless you choose otherwise, for all in Settings or for one in Review or its details. Each says how many next actions it has; one with things to do but nothing tagged `@na` is flagged (in files that never use `@na`, whatever can be done now counts). Mark Reviewed (⌘R) records today and moves on. Archive and finished projects are left out.
 - Review dates are kept in the todo file, in a `Project Reviews:` section with one line per project, such as `Home:Garden @review(every 2 weeks) @reviewed(2026-12-23)`. They aren't tags on the project itself because na doesn't recognize a project whose line has tags. Renaming a project here keeps its dates; renaming it elsewhere makes it due again.
@@ -64,3 +65,27 @@ One saved under a built-in search's name, such as `today` or `in_progress`, take
 na compares dates as text, so `@due < tomorrow` finds every due date there. Let the shell work out the day instead, which the app reads too: `@due < $(date -v+1d +%F)`. To save that, write the search's file by hand, as `--save` would store today's answer.
 
 Supported: a filter, `--search` (with `--exact`, `--regex` and `--no-search-notes`), `--tagged`, `--priority`, `--project`, `--tag` and `--done`. A search using something else, such as `--in`, `--file` or `--first-available`, is listed with the reason it can't be shown.
+
+## Phone
+
+Turn on **Let paired devices use NA Viewer** in Settings > Phone. The page is then at `http://localhost:8470`; reaching it from a phone is up to you.
+
+- **This Mac only** suits a tunnel or proxy running on this Mac. **Any device that can reach it** listens on every network the Mac is on. NA Viewer doesn't encrypt connections itself, so the way in should.
+- On the phone, open the page, add it to the Home Screen, open it from there, then choose Pair a Device on the Mac and type the code. A code works once, for five minutes. The Mac keeps only a hash of each device's key; Remove shuts a device out at once.
+- Without a key, nothing but the empty page is served. With one, only the todo files na knows can be read or changed.
+- NA Viewer has to be running and the Mac awake. While this is on, closing the window doesn't quit the app.
+- An item that changed on the Mac since the phone loaded it isn't overwritten; the phone says so and shows it as it is now.
+
+### API
+
+Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`. Errors come back as `{"error": "…"}`.
+
+| Request | |
+| --- | --- |
+| `POST /api/pair` | `{code, name}` gives `{key}`. The only one that needs no key. |
+| `GET /api/home` | The lists, files and projects, with counts. |
+| `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. |
+| `GET /api/forecast` | What is past due, and the next 28 days. |
+| `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`. |
+| `POST /api/change` | `{file, line, text}` as the item was given, and one of `title`, `note`, `state`, `due`, `defer`, `priority`, `isFlagged`, `isToday`, `isNext`, `project`, `subtask`. |
+| `POST /api/undo` | `{change}`, the id an addition or change gave, while it is the latest. |

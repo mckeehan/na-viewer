@@ -46,6 +46,7 @@ final class Library {
         /// What undoing has to do to the linked `doing` entry.
         enum DoingUndo { case cancel(String), resume(String) }
         struct File { let url: URL, before: Data, after: Data }
+        let id = UUID()
         let files: [File]
         let summary: String
         let doing: [(DoingUndo, URL)]
@@ -103,6 +104,30 @@ final class Library {
     @discardableResult
     func perform(_ edits: [(edit: Edit, url: URL)], summary: String) async -> Bool {
         guard !isBusy else { return false }
+        do {
+            try await make(edits, summary: summary)
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Makes an edit for a device, which is told itself when it doesn't work.
+    func make(_ edit: Edit, on url: URL) async throws -> Change? { try await make([(edit, url)], summary: Self.summary(edit)) }
+
+    /// Waits for a change being made to finish.
+    func whenFree() async throws {
+        let start = Date()
+        while isBusy {
+            guard Date().timeIntervalSince(start) < 20 else { throw EditError("NA Viewer is busy. Try again.") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// - Returns: The change, or nil if the files were that way already.
+    @discardableResult
+    private func make(_ edits: [(edit: Edit, url: URL)], summary: String) async throws -> Change? {
         isBusy = true
         defer { isBusy = false }
         var edits = edits
@@ -130,7 +155,7 @@ final class Library {
                 let (before, after) = try Self.edited(edit, url)
                 return Change.File(url: url, before: before, after: after)
             }.filter { $0.before != $0.after }
-            guard !files.isEmpty else { return true }
+            guard !files.isEmpty else { return nil }
             try Self.write(files)
             var change = Change(files: files, summary: summary + note, doing: undo, finished: nil)
             if edits.count == 1 {
@@ -139,11 +164,10 @@ final class Library {
             }
             lastChange = change
             refresh()
-            return true
+            return change
         } catch {
             for (undo, url) in undo { await Self.revert(undo, for: url) }
-            self.error = error.localizedDescription
-            return false
+            throw error
         }
     }
 
@@ -169,22 +193,25 @@ final class Library {
     }
 
     func undo() async {
-        guard !isBusy, let change = lastChange else { return }
+        guard !isBusy else { return }
+        do { try await takeBack() } catch { self.error = error.localizedDescription }
+    }
+
+    func takeBack() async throws {
+        guard let change = lastChange else { return }
         isBusy = true
         defer { isBusy = false }
-        do {
-            for file in change.files {
-                guard try Data(contentsOf: file.url) == file.after else {
-                    throw EditError("\(file.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
-                }
+        for file in change.files {
+            guard try Data(contentsOf: file.url) == file.after else {
+                throw EditError("\(file.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
             }
-            try Self.write(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) })
-            lastChange = nil
-            refresh()
-            var failed = false
-            for (doing, url) in change.doing where await !Self.revert(doing, for: url) { failed = true }
-            if failed { throw EditError("The todo file was restored, but its doing entry couldn’t be changed back.") }
-        } catch { self.error = error.localizedDescription }
+        }
+        try Self.write(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) })
+        lastChange = nil
+        refresh()
+        var failed = false
+        for (doing, url) in change.doing where await !Self.revert(doing, for: url) { failed = true }
+        if failed { throw EditError("The todo file was restored, but its doing entry couldn’t be changed back.") }
     }
 
     @discardableResult

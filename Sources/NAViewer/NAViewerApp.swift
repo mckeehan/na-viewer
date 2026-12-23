@@ -2,12 +2,33 @@ import SwiftUI
 
 @main
 struct NAViewerApp: App {
-    @State private var library = Library()
+    @NSApplicationDelegateAdaptor private var delegate: Delegate
+    @State private var library: Library
     @State private var themes = ThemeStore()
-    @State private var sidebar = SidebarStore()
+    @State private var sidebar: SidebarStore
+    @State private var server: WebServer
     @State private var reminders = Reminders()
     @State private var calendars = Calendars()
     @AppStorage("fontSize") private var fontSize = 14.0
+
+    init() {
+        let library = Library(), sidebar = SidebarStore()
+        _library = State(initialValue: library)
+        _sidebar = State(initialValue: sidebar)
+        // Not in a view, so that it runs without a window.
+        _server = State(initialValue: WebServer(library: library, sidebar: sidebar))
+    }
+
+    final class Delegate: NSObject, NSApplicationDelegate {
+        /// Paired devices need it running after its window is closed.
+        func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !UserDefaults.standard.bool(forKey: WebServer.setting) }
+
+        /// SwiftUI doesn't bring a closed window back by itself when the Dock icon is clicked.
+        func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+            if !hasVisibleWindows { sender.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil) }
+            return true
+        }
+    }
 
     var body: some Scene {
         Window("NA Viewer", id: "main") {
@@ -25,6 +46,6 @@ struct NAViewerApp: App {
             }
             ItemCommands()
         }
-        Settings { SettingsView(themes: themes, sidebar: sidebar, library: library, reminders: reminders, calendars: calendars) }
+        Settings { SettingsView(themes: themes, sidebar: sidebar, library: library, reminders: reminders, calendars: calendars, server: server) }
     }
 }

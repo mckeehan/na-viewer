@@ -8,6 +8,7 @@ struct SettingsView: View {
     let library: Library
     let reminders: Reminders
     let calendars: Calendars
+    let server: WebServer
     static let tab = "settingsTab"
     @AppStorage(SettingsView.tab) private var tab = "general"
 
@@ -15,6 +16,7 @@ struct SettingsView: View {
         TabView(selection: $tab) {
             GeneralSettings(library: library, reminders: reminders, calendars: calendars).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
             SidebarSettings(store: sidebar, library: library).tabItem { Label("Left Panel", systemImage: "sidebar.left") }.tag("sidebar")
+            WebSettings(server: server).tabItem { Label("Phone", systemImage: "iphone") }.tag("web")
             ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }.tag("themes")
         }
         .frame(width: 540)
