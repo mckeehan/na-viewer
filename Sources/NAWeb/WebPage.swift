@@ -12,7 +12,11 @@ public enum WebPage {
     /// - Parameter icon: Draws the app's icon as a PNG this many pixels wide.
     public static func file(_ path: String, icon: (Int) -> Data?) throws -> HTTPResponse {
         switch path {
-        case "/", "/index.html": return HTTPResponse(type: "text/html", body: Data(PackageResources.index_html))
+        case "/", "/index.html":
+            // Each version has addresses of its own, so that no copy of an older one kept on the way is used.
+            let page = String(decoding: PackageResources.index_html, as: UTF8.self)
+                .replacingOccurrences(of: "\"app.js\"", with: "\"app.js?v=\(version)\"").replacingOccurrences(of: "\"app.css\"", with: "\"app.css?v=\(version)\"")
+            return HTTPResponse(type: "text/html", body: Data(page.utf8))
         case "/app.js": return HTTPResponse(type: "text/javascript", body: Data(PackageResources.app_js))
         case "/app.css": return HTTPResponse(type: "text/css", body: Data(PackageResources.app_css))
         case "/worker.js":

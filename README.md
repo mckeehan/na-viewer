@@ -71,11 +71,12 @@ Supported: a filter, `--search` (with `--exact`, `--regex` and `--no-search-note
 Turn on **Let paired devices use NA Viewer** in Settings > Phone. The page is then at `http://localhost:8470`; reaching it from a phone is up to you.
 
 - **This Mac only** suits a tunnel or proxy running on this Mac. **Any device that can reach it** listens on every network the Mac is on. NA Viewer doesn't encrypt connections itself, so the way in should.
+- Every answer tells proxies such as Cloudflare not to store or rewrite it. A cache rule there that overrides these headers would still win, so leave this address out of any.
 - On the phone, open the page, add it to the Home Screen, open it from there, then choose Pair a Device on the Mac and type the code. A code works once, for five minutes. The Mac keeps only a hash of each device's key; Remove shuts a device out at once.
 - Without a key, nothing but the empty page is served. With one, only the todo files na knows can be read or changed.
 - NA Viewer has to be running and the Mac awake. While this is on, closing the window doesn't quit the app.
 - An item that changed on the Mac since the phone loaded it isn't overwritten; the phone says so and shows it as it is now.
-- Without a connection, the phone shows the lists as they last were, and keeps what you add until the app is open and the Mac answers. Changing or finishing an item needs the Mac. Opening the app itself offline needs an `https` address.
+- Lists that aren't in the Mac's left panel are under More. Without a connection, the phone shows the lists as they last were, and keeps what you add until the app is open and the Mac answers. Changing or finishing an item needs the Mac. Opening the app itself offline needs an `https` address.
 - That copy stays on the phone, unencrypted by NA Viewer. Removing the device erases it the next time the phone reaches the Mac.
 
 ### API

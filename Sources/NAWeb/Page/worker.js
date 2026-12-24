@@ -1,6 +1,6 @@
 // Keeps the page itself on the phone, so that it opens without a connection. What is in the lists is kept by app.js.
 // The first line, which names the version, is added by the Mac.
-const files = ['./', 'app.js', 'app.css', 'app.webmanifest', 'icon-180.png', 'icon-512.png']
+const files = ['./', 'app.js?v=' + version, 'app.css?v=' + version, 'app.webmanifest', 'icon-180.png', 'icon-512.png']
 
 addEventListener('install', event => {
   event.waitUntil((async () => {

@@ -195,7 +195,7 @@ async function show(isQuiet) {
   drawNote()
   if (!key) return showPairing()
   $('tabs').hidden = $('add').hidden = false
-  $('back').hidden = !(place.view || place.file || place.at === 'waiting') || isTab(place)
+  $('back').hidden = !(place.view || place.file || place.at === 'waiting' || place.at === 'more') || isTab(place)
   if (!isQuiet) { window.scrollTo(0, 0); drawn = '' }
 
   const draw = async source => {
@@ -203,7 +203,7 @@ async function show(isQuiet) {
     const seen = []
     const noting = Object.fromEntries(Object.entries(source).map(([name, ask]) => [name, async where => { const got = await ask(where); seen.push(got); return got }]))
     if (place.at || place.view) home = home || await noting.home()
-    const screen = { search: searchScreen, forecast: forecastScreen, waiting: waitingScreen }[place.at] || (place.view || place.file ? listScreen : homeScreen)
+    const screen = { search: searchScreen, forecast: forecastScreen, waiting: waitingScreen, more: moreScreen }[place.at] || (place.view || place.file ? listScreen : homeScreen)
     const [title, content] = await screen(noting, isQuiet)
     // Another screen may have been chosen while this one loaded.
     if (mine !== turn) return
@@ -254,18 +254,25 @@ const isTab = p => Boolean(p.view && !p.file && p.view === todayView()?.id)
 
 function drawTabs() {
   const today = todayView()
-  const tabs = [['Lists', {}, !place.at && !isTab(place)], today && ['Today', { view: today.id }, isTab(place)], ['Forecast', { at: 'forecast' }, place.at === 'forecast'], ['Search', { at: 'search' }, place.at === 'search']]
+  const tabs = [['Lists', {}, (!place.at || place.at === 'more') && !isTab(place)], today && ['Today', { view: today.id }, isTab(place)], ['Forecast', { at: 'forecast' }, place.at === 'forecast'], ['Search', { at: 'search' }, place.at === 'search']]
   fill($('tabs'), ...tabs.filter(Boolean).map(([title, where, isHere]) => el('button', { 'aria-current': isHere && 'page', onclick: () => go(where) }, title)))
 }
 
 const link = (title, count, where, { small, color, depth } = {}) => el('button', { class: 'link' + (depth ? ' in' + Math.min(depth, 3) : ''), onclick: () => go(where) },
   color && el('i', { class: 'dot ' + color }), el('span', {}, title, small && el('small', {}, small)), el('span', { class: 'count' }, count ? String(count) : ''))
 
+const viewLink = v => link(v.title, v.count, { view: v.id }, { color: v.color })
+
+// The lists that aren't in the left panel on the Mac, which has them under More too.
+async function moreScreen(from) {
+  home = await from.home()
+  return ['More', [el('div', { class: 'card' }, home.views.filter(v => !v.isShown).map(viewLink))]]
+}
+
 async function homeScreen(from) {
   home = await from.home()
-  const views = [...home.views.filter(v => v.isShown), ...home.views.filter(v => !v.isShown)]
   return ['Lists', [
-    el('div', { class: 'card' }, views.map(v => link(v.title, v.count, { view: v.id }, { color: v.color }))),
+    el('div', { class: 'card' }, home.views.filter(v => v.isShown).map(viewLink), home.views.some(v => !v.isShown) && link('More', 0, { at: 'more' })),
     home.files.length ? el('h2', {}, 'Todo Files') : el('p', { class: 'empty' }, 'na doesn’t know any todo files yet.'),
     el('div', { class: 'card' }, home.files.map(f => link(f.name, f.count, { file: f.file }))),
     !isSecureContext && el('p', { class: 'hint' }, 'This address isn’t https, so your phone won’t open the app without a connection. Actions you add while it is open are still kept until they can be sent.'),
@@ -583,7 +590,8 @@ $('add').addEventListener('click', () => addScreen())
 $('note').addEventListener('click', () => outbox().length ? go({ at: 'waiting' }) : show())
 $('back').addEventListener('click', () => {
   // Up to what it is in, which is where it was opened from unless the app started here.
-  go(place.project && place.file ? { file: place.file } : {})
+  const isInMore = place.view && home?.views.some(v => v.id === place.view && !v.isShown)
+  go(place.project && place.file ? { file: place.file } : isInMore ? { at: 'more' } : {})
 })
 $('sheet').addEventListener('close', () => {
   document.body.append(toastBox)
@@ -608,6 +616,6 @@ if (navigator.serviceWorker) {
     if (!hadWorker) return
     if ($('sheet').open) isOutdated = true; else location.reload()
   })
-  navigator.serviceWorker.register('worker.js').catch(() => {})
+  navigator.serviceWorker.register('worker.js', { updateViaCache: 'none' }).catch(() => {})
 }
 show()

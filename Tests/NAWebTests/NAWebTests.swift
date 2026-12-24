@@ -125,9 +125,21 @@ final class MessageTests: XCTestCase {
         XCTAssertFalse(additions.has("99"))
     }
 
+    func testNothingIsCachedOnTheWay() throws {
+        for answer in [try WebPage.file("/app.js", icon: { _ in nil }), .problem(401, "No"), .json(["a": 1])] {
+            let head = String(decoding: answer.data, as: UTF8.self)
+            XCTAssertTrue(head.contains("\r\nCache-Control: private, no-store, no-transform\r\n"))
+            XCTAssertTrue(head.contains("\r\nCDN-Cache-Control: no-store\r\n"))
+        }
+    }
+
     func testTheWorkerNamesItsVersion() throws {
         let worker = String(decoding: try WebPage.file("/worker.js", icon: { _ in nil }).body, as: UTF8.self)
         XCTAssertNotNil(worker.range(of: "^const version = '[0-9a-f]{16}'\n", options: .regularExpression))
+        let version = worker.dropFirst("const version = '".count).prefix(16)
+        let page = String(decoding: try WebPage.file("/", icon: { _ in nil }).body, as: UTF8.self)
+        XCTAssertTrue(page.contains("src=\"app.js?v=\(version)\""))
+        XCTAssertTrue(page.contains("href=\"app.css?v=\(version)\""))
         XCTAssertThrowsError(try WebPage.file("/worker", icon: { _ in nil }))
     }
 

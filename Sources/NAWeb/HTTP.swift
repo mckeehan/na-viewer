@@ -79,7 +79,9 @@ public struct HTTPResponse: Error, Equatable {
             "HTTP/1.1 \(status) \(Self.reasons[status] ?? "Error")",
             "Content-Type: \(type)" + (type.hasPrefix("text/") || type.hasSuffix("json") ? "; charset=utf-8" : ""),
             "Content-Length: \(body.count)",
-            "Cache-Control: \(type == "application/json" ? "no-store" : "no-cache")",
+            // Nothing on the way may keep or rewrite any of it. The page keeps its own copy, in worker.js.
+            "Cache-Control: private, no-store, no-transform",
+            "CDN-Cache-Control: no-store",
             "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
             "X-Content-Type-Options: nosniff",
             "Referrer-Policy: no-referrer",
