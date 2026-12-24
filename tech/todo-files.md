@@ -1,0 +1,42 @@
+# Todo files
+
+## Which files
+
+The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that no longer exist are skipped. They are sorted by name, ignoring case and folder. Badges on files count open `@na` items outside Archive.
+
+## Edits
+
+- Starting, pausing, finishing and adding write the same text as `na update --started`, `na update --untag started`, `na complete` and `na add`.
+- An edit is refused if its line changed on disk since it was read.
+- The previous contents go to na's backup folder first, so `na undo` works.
+- Unchecking an item removes `@done`, `@started` and `@doing`, or undoes the finish exactly if that was the last change.
+- A change to several items is one edit, and one undo.
+
+## What is refused
+
+- A note line that TaskPaper would read as a task or project.
+- A project name with tags, because na doesn't recognize a project whose line has any.
+
+## Placement
+
+- A new top-level project goes above Archive.
+- Subtasks don't get `@na`.
+- Actions can be moved only within their file.
+
+## How files are shown
+
+- Notes are left out of the list, except text that belongs to no item or that follows a subtask, which the details panel doesn't show. A search that matches a note lists its item.
+- A top-level project named after its file is left out, unless it has tags, matched the search, or has items that would otherwise seem to belong to the project above.
+- The circle is half filled for `@started` and `@doing`, checked for `@done`, crossed for `@cancelled`, paused for `@waiting`, `@hold` and `@blocked`, and dotted for `@maybe` and `@someday`.
+
+## The Project Reviews section
+
+Review dates and project status are kept in a `Project Reviews:` section, one line per project, because tags on the project itself would hide it from na:
+
+```text
+Project Reviews:
+	Home:Garden @review(every 2 weeks) @reviewed(2026-12-23)
+	Trip to the Coast @onhold @deferuntil(2027-03-01)
+```
+
+Renaming a project in the app updates its line. Renaming it elsewhere leaves the line behind.

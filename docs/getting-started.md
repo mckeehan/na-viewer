@@ -1,0 +1,67 @@
+# Getting started
+
+## What you need
+
+- A Mac with macOS 14 or later.
+- [na](https://github.com/ttscoff/na), with at least one todo file it knows about.
+- Optional: [doing](https://github.com/ttscoff/doing), to log what you work on.
+
+NA Viewer is built from its source, which takes Xcode or its command line tools. In the project's folder:
+
+```bash
+./scripts/build-app.sh
+```
+
+Then open `dist/NA Viewer.app`.
+
+## Where your files come from
+
+There is nothing to import. NA Viewer shows the todo files `na` already knows, and `na` learns of a file when you use it in that file's folder. If a file is missing, run `na next` in its folder.
+
+The files stay plain text. Changes you make with `na`, TaskPaper or a text editor show up within about a second, and changes you make here are there for those too.
+
+## A quick look around
+
+![A task list with an action's details](images/todos.png)
+
+- The **left panel** switches between [Agenda](agenda.md), Todos, [your searches](lists.md), Tags and [Review](review.md). Badges count what each finds.
+- The **sidebar**, in Todos, picks a file, a search or a tag.
+- The **list** shows actions under their file and project.
+- The **details panel** opens when you select something. Escape closes it.
+- The **gear** at the bottom left opens Settings.
+
+## Tags NA Viewer understands
+
+Any tag works. These also change how an action looks or behaves:
+
+| Tag | Meaning |
+| --- | --- |
+| `@na` | A next action |
+| `@started`, `@doing` | In progress |
+| `@done`, `@cancelled` | Finished, or dropped |
+| `@waiting`, `@hold`, `@blocked` | Waiting |
+| `@maybe`, `@someday` | Perhaps later |
+| `@flagged`, `@today` | Stands out; is in Today |
+| `@priority(1)` to `@priority(5)` | Priority, 5 being highest |
+| `@due(date)`, `@defer(date)` | [When it is due, and when it can start](dates.md) |
+| `@repeat(rule)` | [Comes back when finished](dates.md#repeats) |
+
+You rarely need to type them: the details panel has a control for each.
+
+## Keyboard shortcuts
+
+| Keys | |
+| --- | --- |
+| ⌘1, ⌘2, … | Go to an item in the left panel |
+| ⌘N | New action |
+| ⌥⌘N | New project |
+| ⇧⌘↩ | Add a subtask |
+| ⌘F | Search |
+| ⌥⌘↑, ⌥⌘↓ | Move the action up or down |
+| ⇧⌘N | Accept the suggested next step |
+| ⌘⌫ | Delete |
+| ⌘[, ⌘] | Previous or next day, in Agenda |
+| ⌘R | Mark reviewed, in Review |
+| ⌘+, ⌘-, ⌘0 | Bigger, smaller or normal text |
+| ⌘, | Settings |
+| Escape | Close details |

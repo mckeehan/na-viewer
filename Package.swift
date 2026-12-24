@@ -9,7 +9,7 @@ let package = Package(
         // The web API's requests and answers, and the page for phones, which is built into the program.
         .target(name: "NAWeb", dependencies: ["TaskPaperKit"], resources: [.embedInCode("Page")]),
         .executableTarget(name: "NAViewer", dependencies: ["TaskPaperKit", "NAWeb"]),
-        // Copies Jira items into a todo file; see "Jira" in the README.
+        // Copies Jira items into a todo file; see docs/jira.md.
         .target(name: "JiraImport", dependencies: ["TaskPaperKit"]),
         .executableTarget(name: "jira-to-na", dependencies: ["JiraImport"]),
         .testTarget(name: "TaskPaperKitTests", dependencies: ["TaskPaperKit"]),
