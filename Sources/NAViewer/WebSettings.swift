@@ -38,7 +38,7 @@ struct WebSettings: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(device.name)
-                                Text((device.onlyAdds ? "Can only add actions. " : "") + (device.seen.map { "Last used \($0.formatted(.relative(presentation: .named)))" } ?? "Not used yet")).font(.caption).foregroundStyle(.secondary)
+                                Text((device.limit.map { "Can \($0). " } ?? "") + (device.seen.map { "Last used \($0.formatted(.relative(presentation: .named)))" } ?? "Not used yet")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("Remove") { server.remove(device) }.help("Stop this device from using NA Viewer")

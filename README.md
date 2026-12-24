@@ -87,16 +87,32 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 
 | Request | |
 | --- | --- |
-| `POST /api/pair` | `{code, name}` gives `{key}`. The only one that needs no key. |
+| `POST /api/pair` | `{code, name}` gives `{key}`. The only one that needs no key. With `"only": "read"` the key can't change anything. |
 | `GET /api/home` | The lists, files and projects, with counts. |
 | `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. |
 | `GET /api/forecast` | What is past due, and the next 28 days. |
+| `GET /api/markdown` | A list as Markdown; see [below](#markdown). |
 | `GET /api/everything` | All of the above at once, for a copy to use offline. |
 | `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`, and an `id` of your own: sending the same one again adds nothing. |
 | `POST /api/capture` | The same, with only `text` needed; without `file` it goes where Settings > Capture says. Answers in plain words, also when something is wrong. The only request a Shortcut's key can make. |
 | `POST /api/shortcut` | `{}` gives a `{key}` for a Shortcut, and the `file` it adds to. |
 | `POST /api/change` | `{file, line, text}` as the item was given, and one of `title`, `note`, `state`, `due`, `defer`, `priority`, `isFlagged`, `isToday`, `isNext`, `project`, `subtask`. |
 | `POST /api/undo` | `{change}`, the id an addition or change gave, while it is the latest. |
+
+### Markdown
+
+`GET /api/markdown` gives a list as a Markdown checklist, to fetch from another computer. To set one up, choose Settings > Phone > Pair a Device on the Mac, then run this on the other computer with the code and your address. It keeps a key that can only read in `~/.na-viewer`:
+
+    (umask 077; curl -s https://na.example.com/api/pair -H 'Content-Type: application/json' -d '{"code": "ABCD EFGH", "name": "Laptop", "only": "read"}' | sed 's/.*"key":"\([^"]*\)".*/header = "Authorization: Bearer \1"/' > ~/.na-viewer)
+
+After that:
+
+    curl -sK ~/.na-viewer https://na.example.com/api/markdown
+
+- It is na's saved search `available`, or Next Actions if there is none. `?view=work` picks another list, by its name in na or in the app.
+- Actions are grouped by file and project. `?by=tag` groups them by their first tag without a value, such as `@office`, instead.
+- The marks are `[ ]`, `[/]` for flagged or started, `[?]` for waiting, `[x]` for done and `[-]` for cancelled.
+- Jira keys become links when any todo file has a link to an item of the same Jira project.
 
 ## Jira
 

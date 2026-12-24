@@ -83,10 +83,15 @@ final class WebServer {
     func stopPairing() { pairing = nil }
     func remove(_ device: Device) { devices.removeAll { $0.id == device.id || $0.owner == device.id } }
 
-    private struct Pairing: Decodable { let code: String, name: String }
+    private struct Pairing: Decodable {
+        let code: String, name: String
+        /// `read` for a key that can't change anything.
+        let only: String?
+    }
 
     private func pair(_ request: HTTPRequest) throws -> HTTPResponse {
         let sent = try request.json(Pairing.self)
+        guard sent.only == nil || sent.only == "read" else { throw HTTPResponse.problem(400, "“only” can be “read”, or left out.") }
         guard pairing?.isOver() == false else {
             pairing = nil
             throw HTTPResponse.problem(403, "Choose Pair a Device in NA Viewer’s settings on your Mac, then type the code it shows.")
@@ -96,7 +101,7 @@ final class WebServer {
             throw HTTPResponse.problem(403, "That isn’t the code on your Mac.")
         }
         pairing = nil
-        let (device, key) = Device.new(sent.name)
+        let (device, key) = Device.new(sent.name, onlyReads: sent.only == "read")
         devices.append(device)
         return .json(["key": key])
     }
@@ -171,12 +176,13 @@ final class WebServer {
             }
             if request.method == "POST", request.path == "/api/pair" { return try pair(request) }
             guard let sender = sender(of: request) else { throw HTTPResponse.problem(401, "This device isn’t paired with NA Viewer.") }
-            guard sender.may(request) else { throw HTTPResponse.problem(403, "This key can only add actions.") }
+            guard sender.may(request) else { throw HTTPResponse.problem(403, "This key can \(sender.limit ?? "").") }
             library.refresh()
             switch (request.method, request.path) {
             case ("GET", "/api/home"): return .json(home)
             case ("GET", "/api/everything"): return .json(try everything)
             case ("GET", "/api/list"): return .json(try list(request.query))
+            case ("GET", "/api/markdown"): return HTTPResponse(type: "text/markdown", body: Data(try markdown(request.query).utf8))
             case ("GET", "/api/forecast"): return .json(forecast)
             case ("POST", "/api/add"): return .json(try await add(try request.json(WebAddition.self)))
             case ("POST", "/api/capture"): return .text(try await add(try request.json(WebAddition.self)).summary)
@@ -187,7 +193,7 @@ final class WebServer {
             }
         } catch {
             let problem = error as? HTTPResponse ?? .problem(400, error.localizedDescription)
-            return request.path == "/api/capture" ? problem.inWords : problem
+            return ["/api/capture", "/api/markdown"].contains(request.path) ? problem.inWords : problem
         }
     }
 
@@ -271,6 +277,24 @@ final class WebServer {
             if !items.isEmpty { sections.append(.init(title: file.name, items: Array(items))) }
         }
         return List(title: title, empty: empty, count: count, sections: sections)
+    }
+
+    /// One of the lists as Markdown, by its name or id: na's saved search `available` unless another is asked for, or Next Actions without it.
+    private func markdown(_ query: [String: String]) throws -> String {
+        guard let grouping = MarkdownList.Grouping(rawValue: query["by"] ?? "project") else { throw HTTPResponse.problem(400, "“by” can be “project” or “tag”.") }
+        let views = sidebar.rows(library.savedSearches).filter { $0.problem == nil }
+        func named(_ name: String) -> ActionView? {
+            (views.first { [name, "na:" + name].contains($0.id) } ?? views.first { $0.view.title.caseInsensitiveCompare(name) == .orderedSame })?.view
+        }
+        guard let view = query["view"].map(named) ?? named("available") ?? named("next") else {
+            throw HTTPResponse.problem(404, "There is no such list. There are: \(views.map { $0.id.hasPrefix("na:") ? String($0.id.dropFirst(3)) : $0.id }.joined(separator: ", ")).")
+        }
+        let search = try Query(view.fullQuery)
+        let files = library.files.map { file in
+            let outline = file.outline
+            return MarkdownList.File(name: file.name, outline: outline, found: search.evaluate(outline, now: library.now).filter { outline.items[$0].type == .task && !outline.isRecord($0) }.sorted())
+        }
+        return MarkdownList(files, now: library.now).text(title: view.title, empty: view.emptyMessage, by: grouping)
     }
 
     /// What a device keeps, to show when the Mac can't be reached.

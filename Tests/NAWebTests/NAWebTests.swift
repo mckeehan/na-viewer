@@ -131,6 +131,70 @@ final class MessageTests: XCTestCase {
         XCTAssertEqual(HTTPResponse.problem(403, "No").inWords, .text("No", status: 403))
     }
 
+    func testAReaderCannotChangeAnything() throws {
+        func request(_ line: String) throws -> HTTPRequest { try XCTUnwrap(HTTPRequest.read(Data("\(line) HTTP/1.1\r\n\r\n".utf8))) }
+        let (made, key) = Device.new("Laptop", onlyReads: true)
+        let reader = try JSONDecoder().decode(Device.self, from: JSONEncoder().encode(made))
+        XCTAssertTrue(reader.has(key))
+        for line in ["GET /api/markdown", "GET /api/list"] { XCTAssertTrue(reader.may(try request(line)), line) }
+        for line in ["POST /api/add", "POST /api/capture", "POST /api/change", "POST /api/undo", "POST /api/shortcut", "PUT /api/list"] { XCTAssertFalse(reader.may(try request(line)), line) }
+    }
+
+    func testMarkdown() throws {
+        let work = Outline("""
+        work:
+        \tInbox:
+        Inbox:
+        \t- GD-7: call *Sam* about snake_case and _this_ @na
+        JIRA Tasks:
+        \t- GD-1 Fix <b> [x](y) @na @office @flagged @jira(In Progress)
+        \t\thttps://jira.test/browse/GD-1
+        \t- See https://a.test/x_y_z @waiting @due(2026-12-30)
+        \tSub:
+        \t\t- parent @office
+        \t\t\t- child XX-1 @home @due(2026-12-01)
+        """)
+        let list = MarkdownList([.init(name: "work", outline: work, found: work.items.filter { $0.type == .task }.map(\.id)), .init(name: "none", outline: Outline("Inbox:"), found: [])],
+                                now: DateParser().parse("2026-12-24 09:00")!)
+        XCTAssertEqual(list.text(title: "Available", empty: "-", by: .project), """
+        # Available
+
+        ## work
+
+        - [ ] [GD-7](https://jira.test/browse/GD-7): call \\*Sam\\* about snake_case and \\_this\\_
+
+        ### JIRA Tasks
+
+        - [/] [GD-1](https://jira.test/browse/GD-1) Fix \\<b> [x\\](y)
+        - [?] See <https://a.test/x_y_z> (due 2026-12-30)
+
+        ### JIRA Tasks › Sub
+
+        - [ ] parent
+            - [ ] child XX-1 **(due 2026-12-01)**
+
+        """)
+        XCTAssertEqual(list.text(title: "Available", empty: "-", by: .tag), """
+        # Available
+
+        ## Office
+
+        - [/] [GD-1](https://jira.test/browse/GD-1) Fix \\<b> [x\\](y)
+        - [ ] parent
+
+        ## Home
+
+        - [ ] child XX-1 **(due 2026-12-01)**
+
+        ## Other
+
+        - [ ] [GD-7](https://jira.test/browse/GD-7): call \\*Sam\\* about snake_case and \\_this\\_
+        - [?] See <https://a.test/x_y_z> (due 2026-12-30)
+
+        """)
+        XCTAssertEqual(MarkdownList([]).text(title: "Work", empty: "Nothing.", by: .project), "# Work\n\nNothing.\n")
+    }
+
     func testAdditionsAreRemembered() throws {
         var additions = Additions()
         for n in 0..<600 { additions.add("\(n)") }
