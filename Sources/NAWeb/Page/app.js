@@ -139,7 +139,7 @@ async function sendOutbox() {
   if (sent) {
     isStale = true
     toast(sent === 1 ? 'Sent the action you added' : `Sent the ${sent} actions you added`)
-    if (!$('sheet').open) reload()
+    if (!$('sheet').open || isDocked()) reload()
   }
 }
 
@@ -170,7 +170,7 @@ function toast(text, action, isBad) {
   clearTimeout(toastTimer)
   const box = toastBox
   // A dialog covers everything outside it.
-  ;($('sheet').open ? $('sheet') : document.body).append(box)
+  ;($('sheet').open && !isDocked() ? $('sheet') : document.body).append(box)
   box.className = isBad ? 'bad' : ''
   const actions = [action].flat().filter(Boolean)
   fill(box, el('span', {}, text), actions.map(a => el('button', { onclick: () => { box.hidden = true; a.run() } }, a.title)))
@@ -183,6 +183,10 @@ const fail = e => toast(e.message, null, true)
 
 let home = null
 let place = {}
+
+// On a tablet or computer it is laid out like the Mac app: lists on the left and, with room for it, details on the right. app.css has the same sizes.
+const isWide = matchMedia('(min-width: 744px) and (min-height: 500px)')
+const hasPanel = matchMedia('(min-width: 1000px) and (min-height: 500px)')
 let turn = 0
 
 const go = where => { location.hash = '#' + new URLSearchParams(where) }
@@ -203,7 +207,7 @@ async function show(isQuiet) {
   drawNote()
   if (!key) return showPairing()
   $('tabs').hidden = $('add').hidden = false
-  $('back').hidden = !(place.view || place.file || place.at === 'waiting' || place.at === 'more') || isTab(place)
+  $('back').hidden = !(place.view || place.file || place.at === 'waiting' || place.at === 'more') || isTab(place) || (isWide.matches && !place.project && place.from !== 'review')
   if (!isQuiet) { window.scrollTo(0, 0); drawn = '' }
 
   const draw = async source => {
@@ -211,7 +215,12 @@ async function show(isQuiet) {
     const seen = []
     const noting = Object.fromEntries(Object.entries(source).map(([name, ask]) => [name, async where => { const got = await ask(where); seen.push(got); return got }]))
     noting.isMac = source === mac
-    if (place.at || place.view) home = home || await noting.home()
+    // Asked once, for the lists on the left as well as for the screen.
+    const askHome = noting.home
+    let asked
+    noting.home = () => asked ||= askHome()
+    if (isWide.matches) home = await noting.home()
+    if ((place.at || place.view) && !home) home = await noting.home()
     const screen = { search: searchScreen, agenda: agendaScreen, review: reviewScreen, waiting: waitingScreen, more: moreScreen }[place.at] || (place.view || place.file ? listScreen : homeScreen)
     const [title, content, shown] = await screen(noting, isQuiet)
     // Another screen may have been chosen while this one loaded.
@@ -261,7 +270,23 @@ const reload = () => show(true)
 const todayView = () => home?.views.find(v => v.id === 'today' || v.title === 'Today')
 const isTab = p => Boolean(p.view && !p.file && p.view === todayView()?.id)
 
+// The lists on the left of a wide screen, in the order of the Mac's left panel.
+function drawSidebar() {
+  const side = (title, where, isHere, count, color) => el('button', { 'aria-current': isHere && 'page', onclick: () => go(where) }, el('i', { class: 'dot ' + color }), el('span', {}, title), el('span', { class: 'count' }, count ? String(count) : ''))
+  const isInReview = place.at === 'review' || place.from === 'review'
+  const views = home?.views.filter(v => v.isShown) || [], isInMore = place.at === 'more' || (place.view && !views.some(v => v.id === place.view))
+  fill($('tabs'),
+    side('Agenda', { at: 'agenda' }, place.at === 'agenda', 0, 'teal'),
+    views.map(v => side(v.title, { view: v.id }, place.view === v.id, v.count, v.color)),
+    side('Review', { at: 'review' }, isInReview, home ? reviewed(home).filter(r => r.review.isDue).length : 0, 'purple'),
+    side('Search', { at: 'search' }, place.at === 'search', 0, 'gray'),
+    side('More', { at: 'more' }, isInMore, 0, 'gray'),
+    home?.files.length ? el('h2', {}, 'Todo Files') : '',
+    (home?.files || []).map(f => side(f.name, { file: f.file }, place.file === f.file && !isInReview, f.count, 'file')))
+}
+
 function drawTabs() {
+  if (isWide.matches) return drawSidebar()
   const today = todayView(), due = home ? reviewed(home).filter(r => r.review.isDue).length : 0
   const isInReview = place.at === 'review' || place.from === 'review'
   const tabs = [
@@ -490,7 +515,7 @@ async function agendaScreen(from) {
   return ['Agenda', [
     dayBar(day),
     foldCard('agenda', 'Agenda', { count: lines.length, folded: nextText, extra: el('button', { class: 'plus', 'aria-label': 'Add an action due on this day', onclick: () => addScreen(undefined, day) }, '+') },
-      agenda ? [column('All Day + No Time', lines.filter(l => !l.time)), column('Timed', lines.filter(l => l.time))] : el('p', { class: 'none' }, 'This day isn’t kept on this phone. It shows once your Mac answers.'),
+      agenda ? el('div', { class: 'columns' }, column('All Day + No Time', lines.filter(l => !l.time)), column('Timed', lines.filter(l => l.time))) : el('p', { class: 'none' }, 'This day isn’t kept on this phone. It shows once your Mac answers.'),
       agenda?.events === 'off' && el('p', { class: 'none' }, 'To see your calendar too, turn on Calendars in NA Viewer’s settings on your Mac.'),
       agenda?.events === 'denied' && el('p', { class: 'none' }, 'macOS isn’t letting NA Viewer read your calendars.')),
     agenda?.hasLog && foldCard('doing', 'Doing', {}, logBox(day, from.isMac)),
@@ -645,6 +670,14 @@ async function search(text) {
 const stateNames = { open: 'Not started', started: 'In progress', waiting: 'Waiting', maybe: 'Maybe', done: 'Done', cancelled: 'Cancelled' }
 const signs = { waiting: '‖', maybe: '?', done: '✓', cancelled: '×' }
 
+// The item in the panel on the right, which stays marked in the list.
+let picked = null
+const nameOf = item => item.file + '\n' + item.line
+function pick(item) {
+  picked = item && nameOf(item)
+  for (const node of document.querySelectorAll('.item[data-item]')) node.classList.toggle('picked', node.dataset.item === picked)
+}
+
 function row(item, depth, where) {
   item = { ...item, due: current(item.due), deferred: current(item.deferred) }
   const isClosed = item.state === 'done' || item.state === 'cancelled'
@@ -658,7 +691,7 @@ function row(item, depth, where) {
     item.tags.map(t => el('span', {}, '@' + t.name + (t.value ? `(${t.value})` : ''))),
     item.note && el('span', {}, 'Note'), where && el('span', {}, where),
   ].flat().filter(Boolean)
-  return el('div', { class: 'item ' + item.state + urgency + (item.isWaiting && !isClosed ? ' asleep' : '') + (depth ? ' in' + Math.min(depth, 3) : '') },
+  return el('div', { 'data-item': nameOf(item), class: 'item ' + (picked === nameOf(item) ? 'picked ' : '') + item.state + urgency + (item.isWaiting && !isClosed ? ' asleep' : '') + (depth ? ' in' + Math.min(depth, 3) : '') },
     item.type === 'task'
       ? el('button', { class: 'check', 'aria-label': (isClosed ? 'Reopen ' : 'Finish ') + item.title, onclick: e => tick(item, e.currentTarget) }, el('i', {}, signs[item.state] || ''))
       : el('span', { class: 'check' }),
@@ -667,7 +700,12 @@ function row(item, depth, where) {
 
 async function tick(item, button) {
   button.disabled = true
-  try { said(await change(item, { state: item.state === 'done' || item.state === 'cancelled' ? 'open' : 'done' })) } catch (e) { fail(e) }
+  const wasPicked = picked === nameOf(item)
+  try {
+    const done = await change(item, { state: item.state === 'done' || item.state === 'cancelled' ? 'open' : 'done' })
+    said(done)
+    if (wasPicked && isDocked()) done.item ? details(done.item) : closeSheet()
+  } catch (e) { fail(e) }
   button.disabled = false
   reload()
 }
@@ -685,19 +723,35 @@ function said(done) {
   // The last next action of its project is closed, so another could take its place.
   const next = done.next && { title: 'Make Next', run: async () => {
     try { said(await change(done.next, { isNext: true })) } catch (e) { fail(e) }
-    if (!$('sheet').open) reload()
+    if (!$('sheet').open || isDocked()) reload()
   } }
   toast(next ? `${done.summary}. Next step: “${done.next.title}”` : done.summary, [next, undo])
 }
 
 // ---- Details ----
 
-function openSheet(...content) {
+// Beside the list rather than over it.
+const isDocked = () => $('sheet').open && document.body.classList.contains('docked')
+
+function showSheet(kind) {
+  const sheet = $('sheet'), docks = kind === 'details' && hasPanel.matches
+  if (sheet.open && sheet.className === kind && isDocked() === docks) return
+  if (sheet.open) sheet.close()
+  sheet.className = kind
+  document.body.classList.toggle('docked', docks)
+  if (docks) return sheet.show()
+  sheet.showModal()
+  // The sheet itself takes the focus, not its first button.
+  sheet.focus()
+}
+
+const openSheet = (...content) => fillSheet('center', content)
+function fillSheet(kind, content) {
   const sheet = $('sheet')
+  if (kind !== 'details') pick(null)
   // The message stays when the sheet is drawn again.
   fill(sheet, ...content, sheet.contains(toastBox) && toastBox)
-  // The sheet itself takes the focus, not its first button.
-  if (!sheet.open) { sheet.showModal(); sheet.focus() }
+  showSheet(kind)
   sheet.scrollTop = 0
 }
 function closeSheet() { if ($('sheet').open) $('sheet').close() }
@@ -787,28 +841,34 @@ function projectChoices(file, chosen, isNew) {
   return paths.map(p => el('option', { value: p, selected: p === chosen }, p.split(':').join(' › ')))
 }
 
+let opened = 0
 async function details(first) {
+  // Another item may take its place in the panel while a change is being saved.
+  const mine = ++opened, isMine = () => mine === opened && $('sheet').open
   let item = first
   let queue = Promise.resolve()
   try { await needHome() } catch (e) { return fail(e) }
+  if (mine !== opened) return
 
   // One at a time, each on the item as the one before left it.
   const save = what => { queue = queue.then(async () => {
     try {
       const done = await change(item, what)
       said(done)
-      if (!done.item) { closeSheet(); return }
+      if (!done.item) { if (isMine()) closeSheet(); else reload(); return }
       item = done.item
+      if (!isMine()) return reload()
       if (what.subtask) $('sheet').querySelector('#sub').value = ''
       if (what.addTag) $('sheet').querySelector('#tag').value = ''
     } catch (e) {
       fail(new Problem('Not saved. ' + e.message))
+      if (!isMine()) return
       if (e.status === 409) { closeSheet(); return }
       // What was typed stays, to try again. A choice goes back to what it is.
       if (what.title ?? what.note ?? what.subtask ?? what.repeat ?? what.addTag) return
     }
-    if (!$('sheet').open) reload()
-    else if (!(document.activeElement?.matches('#sheet textarea, #sheet input:not([type=date])'))) draw()
+    if (isDocked()) reload()
+    if (!(document.activeElement?.matches('#sheet textarea, #sheet input:not([type=date])'))) draw()
   }) }
 
   function draw() {
@@ -816,10 +876,11 @@ async function details(first) {
     const isTask = item.type === 'task'
     const file = home.files.find(f => f.file === item.file)
     const isClosed = item.state === 'done' || item.state === 'cancelled'
+    pick(item)
     const title = growing({ class: 'name', 'aria-label': 'Title', value: item.title, enterkeyhint: 'done', onkeydown: leaveOnReturn, onchange: () => title.value.trim() ? save({ title: title.value }) : (title.value = item.title) })
     const note = growing({ class: 'about', 'aria-label': 'Note', placeholder: 'Add a note', value: item.note, onchange: () => save({ note: note.value }) })
     const sub = el('input', { id: 'sub', placeholder: 'Add a subtask', 'aria-label': 'Add a subtask', enterkeyhint: 'done', onchange: () => { if (sub.value.trim()) save({ subtask: sub.value }) } })
-    openSheet(
+    fillSheet('details', [
       el('div', { class: 'bar' }, el('small', {}, file?.name || ''), el('button', { onclick: closeSheet }, 'Close')),
       el('div', { class: 'card about-it ' + item.state + (item.due?.isPast && !isClosed ? ' late' : item.isFlagged && !isClosed ? ' soon' : '') },
         isTask && el('button', { class: 'check', 'aria-label': isClosed ? 'Reopen' : 'Finish', onclick: () => save({ state: isClosed ? 'open' : 'done' }) }, el('i', {}, signs[item.state] || '')),
@@ -835,7 +896,7 @@ async function details(first) {
         pickRow('Status', Object.entries(stateNames).map(([value, name]) => el('option', { value }, name)), item.state, state => save({ state })),
         pickRow('Project', projectChoices(file, item.project), undefined, project => save({ project })),
         pickRow('Priority', ['', '5', '4', '3', '2', '1'].map(p => el('option', { value: p }, p === '' ? 'None' : p === '5' ? '5 (highest)' : p)), item.priority || '', priority => save({ priority }))),
-      group(tagRow(item.tags, save), isTask && sub))
+      group(tagRow(item.tags, save), isTask && sub)])
     $('sheet').scrollTop = top
   }
   draw()
@@ -915,9 +976,11 @@ function showPairing() {
   $('tabs').hidden = $('add').hidden = $('back').hidden = true
   $('title').textContent = 'NA Viewer'
   const isInstalled = navigator.standalone || matchMedia('(display-mode: standalone)').matches
-  const isPhone = /iPhone|iPad|Android/.test(navigator.userAgent)
+  // An iPad says it is a Mac.
+  const isIPad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  const isPhone = isIPad || /iPhone|Android/.test(navigator.userAgent)
   const code = el('input', { id: 'code', maxlength: 9, autocapitalize: 'characters', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Code' })
-  const name = el('input', { value: /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser', maxlength: 40 })
+  const name = el('input', { value: /iPhone/.test(navigator.userAgent) ? 'iPhone' : isIPad ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser', maxlength: 40 })
   const wrong = el('p', { class: 'bad-text', role: 'alert' })
   const button = el('button', { class: 'main', onclick: async () => {
     button.disabled = true
@@ -946,14 +1009,25 @@ $('back').addEventListener('click', () => {
   go(place.from === 'review' ? { at: 'review' } : place.project && place.file ? { file: place.file } : isInMore ? { at: 'more' } : { at: 'lists' })
 })
 $('sheet').addEventListener('close', () => {
+  // Shown again already, in another place.
+  if ($('sheet').open) return
+  document.body.classList.remove('docked')
+  opened += 1
+  pick(null)
   document.body.append(toastBox)
   openRow = null
   if (isOutdated) return location.reload()
   reload()
 })
-$('sheet').addEventListener('click', e => { if (e.target === $('sheet') && e.offsetY < 0) closeSheet() })
+const isOutside = e => { const box = $('sheet').getBoundingClientRect(); return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom }
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet') && !isDocked() && isOutside(e)) closeSheet() })
+addEventListener('keydown', e => { if (e.key === 'Escape' && isDocked()) closeSheet() })
+for (const size of [isWide, hasPanel]) size.addEventListener('change', () => {
+  if ($('sheet').open) showSheet($('sheet').className)
+  if (key) show(true)
+})
 addEventListener('hashchange', () => { closeSheet(); show() })
-const isIdle = () => key && document.visibilityState === 'visible' && !$('sheet').open
+const isIdle = () => key && document.visibilityState === 'visible' && (!$('sheet').open || isDocked())
 document.addEventListener('visibilitychange', () => {
   if (isIdle()) reload()
   if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {})

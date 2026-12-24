@@ -1,6 +1,6 @@
-# NA Viewer on your phone
+# NA Viewer on your phone or iPad
 
-Your Mac can serve a small web app that shows your lists on a phone. You can plan your day, add, finish and edit actions, review projects, and search.
+Your Mac can serve a small web app that shows your lists on a phone or tablet. You can plan your day, add, finish and edit actions, review projects, and search.
 
 ## Before you start
 
@@ -34,6 +34,16 @@ You can change everything else there too: title, note, dates, [repeat rule](date
 At the top of a project, **Put on Hold** sets the whole project aside. **More…** defers it to a date or changes how often it is reviewed.
 
 When you finish the only next action of a project, the message at the bottom names the step after it. Tap **Make Next** to make that your next action.
+
+### On an iPad
+
+An iPad is set up and paired the same way, and shows the same things in a layout like the Mac app's:
+
+- Your lists and todo files stay on the left, in place of the buttons at the bottom.
+- With the iPad on its side, an action opens in a panel on the right. The list stays usable next to it, so you can tap one action after another. Held upright, the panel slides over the list instead.
+- Agenda puts timed events and actions in a column of their own when there is room.
+
+When NA Viewer shares the screen with another app and gets narrow, it changes to the phone's layout.
 
 ### Your calendar and doing log
 

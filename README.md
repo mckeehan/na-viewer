@@ -15,7 +15,7 @@ A Mac app for the todo files you keep with [na](https://github.com/ttscoff/na).
 - **[Projects](docs/projects.md)** and **[review](docs/review.md)**: next steps, projects on hold, and a regular look at each
 - **[Quick capture](docs/capture.md)** and **[reminders](docs/reminders-and-calendars.md)**
 - **[Time log](docs/doing.md)**: starting an action starts an entry in [doing](https://github.com/ttscoff/doing)
-- **[Phone](docs/phone.md)**: a web app that also works offline
+- **[Phone and iPad](docs/phone.md)**: a web app that also works offline
 - **[Markdown](docs/markdown.md)** and **[Jira](docs/jira.md)**: fetch lists from another computer, and import your Jira items
 - **[Themes](docs/themes.md)**: built in, your own, or TaskPaper's
 

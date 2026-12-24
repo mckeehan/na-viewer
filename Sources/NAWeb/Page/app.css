@@ -150,3 +150,32 @@ dialog #toast { right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); }
 .group-head span:not(.count) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .group-head small { margin-left: 6px; font-weight: 400; } .group-head .count { font-weight: 400; }
 .by { display: flex; margin: 10px 14px 6px; padding: 3px; border-radius: 19px; background: var(--line); }
 .by button { flex: 1; min-height: 34px; border-radius: 17px; font-size: 15px; color: var(--dim); } .by button[aria-pressed=true] { background: var(--card); color: var(--text); font-weight: 600; }
+
+/* Two columns where there is room for them */
+main { container-type: inline-size; }
+@container (min-width: 600px) {
+  .columns { display: grid; grid-template-columns: 1fr 1fr; } .columns > * + * { border-left: 1px solid var(--line); }
+}
+
+/* Tablets and computers: laid out like the Mac app. app.js has the same sizes. */
+@media (min-width: 744px) and (min-height: 500px) {
+  body:has(#tabs:not([hidden])) { padding-left: calc(228px + env(safe-area-inset-left)); }
+  body.docked { padding-right: 372px; }
+  main { max-width: 1000px; padding: 12px 24px calc(100px + env(safe-area-inset-bottom)); }
+  #top { padding-left: 30px; } #top h1 { font-size: 22px; }
+  #tabs { inset: 0 auto 0 0; flex-direction: column; gap: 2px; width: calc(228px + env(safe-area-inset-left)); padding: calc(14px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); }
+  #tabs button { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 10px; font-size: 16px; text-align: left; color: var(--text); }
+  #tabs button[aria-current] { background: color-mix(in srgb, var(--tint) 16%, transparent); color: var(--text); }
+  #tabs span:not(.count) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tabs h2 { margin: 18px 12px 4px; } .dot.file { border-radius: 3px; background: var(--dim); }
+  #add { right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); } .docked #add { right: 396px; }
+  #toast { left: calc(252px + env(safe-area-inset-left)); right: auto; max-width: 440px; bottom: calc(24px + env(safe-area-inset-bottom)); } #toast.bad { right: auto; }
+  .day { margin-top: 4px; } .day h2 { font-size: 30px; }
+  .item.picked { background: color-mix(in srgb, var(--tint) 14%, transparent); }
+  dialog.center { width: min(560px, 90vw); margin: auto; border-radius: 18px; }
+  dialog.details { position: fixed; inset: 0 0 0 auto; width: 400px; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; border-left: 1px solid var(--line); }
+  .details .bar { padding-top: calc(4px + env(safe-area-inset-top)); }
+  .docked dialog.details { z-index: 3; width: 372px; }
+  dialog #toast { left: 16px; right: 16px; } dialog.details #toast { position: sticky; left: 0; right: 0; bottom: 14px; }
+}
+@media (hover: hover) { #tabs button:hover, .item[data-item]:hover { background: color-mix(in srgb, var(--dim) 12%, transparent); } }

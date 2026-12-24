@@ -23,7 +23,7 @@ New here? Start with [Getting started](getting-started.md), then try things out 
 
 **Beyond this Mac**
 
-- [NA Viewer on your phone](phone.md)
+- [NA Viewer on your phone or iPad](phone.md)
 - [Lists as Markdown](markdown.md): fetch a list from another computer
 - [Import from Jira](jira.md)
 
