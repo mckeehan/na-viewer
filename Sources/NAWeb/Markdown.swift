@@ -1,14 +1,15 @@
 import Foundation
 import TaskPaperKit
 
-/// A list of actions as Markdown: a checklist under headings.
+/// A list of actions as Markdown: a checklist, under headings or as a list of contexts.
 ///
 /// The marks are `[ ]`, `[/]` for flagged or started, `[?]` for waiting, `[x]` for done and `[-]` for cancelled.
 public struct MarkdownList {
     public enum Grouping: String {
-        /// By file, then project.
+        /// Under headings by file, then project.
         case project
-        /// By the first tag that says where or how, such as `@office`. The rest go under Other.
+        /// In a nested list by context: the first tag that says where or how, such as `@office`. The rest go under Other.
+        /// Each has what is due first at the top, then the others by name.
         case tag
     }
 
@@ -49,20 +50,34 @@ public struct MarkdownList {
                 }
             }
         case .tag:
-            var order: [String] = [], groups: [String: [String]] = [:]
-            for file in files {
-                for (tag, ids) in Dictionary(grouping: file.found, by: { Self.context(file.outline.items[$0]) }).sorted(by: { $0.value[0] < $1.value[0] }) {
-                    if groups[tag] == nil { order.append(tag) }
-                    groups[tag, default: []].append(lines(ids, in: file))
-                }
-            }
-            for tag in order.filter({ !$0.isEmpty }) + order.filter(\.isEmpty) {
-                parts.append("## " + (tag.isEmpty ? "Other" : tag.prefix(1).uppercased() + tag.dropFirst()))
-                parts.append(groups[tag]!.joined(separator: "\n"))
-            }
+            return byTag(empty: empty)
         }
         if parts.count == 1 { parts.append(empty) }
         return parts.joined(separator: "\n\n") + "\n"
+    }
+
+    private func byTag(empty: String) -> String {
+        var order: [String] = [], groups: [String: [Item]] = [:]
+        for file in files {
+            for item in file.found.map({ file.outline.items[$0] }) {
+                let tag = Self.context(item)
+                if groups[tag] == nil { order.append(tag) }
+                groups[tag, default: []].append(item)
+            }
+        }
+        let parts = (order.filter { !$0.isEmpty } + order.filter(\.isEmpty)).map { tag -> String in
+            let items = groups[tag]!.sorted { a, b in
+                let (x, y) = (a.due?.date ?? .distantFuture, b.due?.date ?? .distantFuture)
+                return x == y ? a.words.localizedStandardCompare(b.words) == .orderedAscending : x < y
+            }
+            let name = tag.isEmpty ? "Other" : tag.prefix(1).uppercased() + tag.dropFirst()
+            let lines = items.map { item -> String in
+                let due = item.due.map { " due:" + TagDate($0.date, hasTime: false).text } ?? ""
+                return "    - [\(Self.mark(item))] \(words(item.words))\(due)"
+            }
+            return "- \(name)\n" + lines.joined(separator: "\n")
+        }
+        return (parts.isEmpty ? empty : parts.joined(separator: "\n\n")) + "\n"
     }
 
     private func heading(of id: Int, in file: File) -> String {

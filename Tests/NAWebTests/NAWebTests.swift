@@ -175,23 +175,23 @@ final class MessageTests: XCTestCase {
 
         """)
         XCTAssertEqual(list.text(title: "Available", empty: "-", by: .tag), """
-        # Available
+        - Office
+            - [/] [GD-1](https://jira.test/browse/GD-1) Fix \\<b> [x\\](y)
+            - [ ] parent
 
-        ## Office
+        - Home
+            - [ ] child XX-1 due:2026-12-01
 
-        - [/] [GD-1](https://jira.test/browse/GD-1) Fix \\<b> [x\\](y)
-        - [ ] parent
-
-        ## Home
-
-        - [ ] child XX-1 **(due 2026-12-01)**
-
-        ## Other
-
-        - [ ] [GD-7](https://jira.test/browse/GD-7): call \\*Sam\\* about snake_case and \\_this\\_
-        - [?] See <https://a.test/x_y_z> (due 2026-12-30)
+        - Other
+            - [?] See <https://a.test/x_y_z> due:2026-12-30
+            - [ ] [GD-7](https://jira.test/browse/GD-7): call \\*Sam\\* about snake_case and \\_this\\_
 
         """)
+        XCTAssertEqual(MarkdownList([]).text(title: "Work", empty: "Nothing.", by: .tag), "Nothing.\n")
+        // Due first, whichever file or line it is on, then by name.
+        let files = ["- b10 @x\n- late @x @due(2027-01-07 17:00)", "- b9 @x\n- soon @na @x @due(2026-12-24)"].map(Outline.init)
+        XCTAssertEqual(MarkdownList(files.map { .init(name: "f", outline: $0, found: [0, 1]) }).text(title: "", empty: "", by: .tag),
+                       "- X\n    - [ ] soon due:2026-12-24\n    - [ ] late due:2027-01-07\n    - [ ] b9\n    - [ ] b10\n")
         XCTAssertEqual(MarkdownList([]).text(title: "Work", empty: "Nothing.", by: .project), "# Work\n\nNothing.\n")
     }
 

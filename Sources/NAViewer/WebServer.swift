@@ -281,7 +281,7 @@ final class WebServer {
 
     /// One of the lists as Markdown, by its name or id: na's saved search `available` unless another is asked for, or Next Actions without it.
     private func markdown(_ query: [String: String]) throws -> String {
-        guard let grouping = MarkdownList.Grouping(rawValue: query["by"] ?? "project") else { throw HTTPResponse.problem(400, "“by” can be “project” or “tag”.") }
+        guard let grouping = MarkdownList.Grouping(rawValue: query["by"] ?? "tag") else { throw HTTPResponse.problem(400, "“by” can be “tag” or “project”.") }
         let views = sidebar.rows(library.savedSearches).filter { $0.problem == nil }
         func named(_ name: String) -> ActionView? {
             (views.first { [name, "na:" + name].contains($0.id) } ?? views.first { $0.view.title.caseInsensitiveCompare(name) == .orderedSame })?.view

@@ -113,7 +113,7 @@ After that:
     curl -sK ~/.na-viewer https://na.example.com/api/markdown
 
 - It is na's saved search `available`, or Next Actions if there is none. `?view=work` picks another list, by its name in na or in the app.
-- Actions are grouped by file and project. `?by=tag` groups them by their first tag without a value, such as `@office`, instead.
+- Actions are grouped by context, their first tag without a value, such as `@office`; `@na`, `@flagged` and other marks of status don't count, and those without one go under Other. In each group, what is due soonest comes first, then the rest by name. `?by=project` gives headings by file and project instead.
 - The marks are `[ ]`, `[/]` for flagged or started, `[?]` for waiting, `[x]` for done and `[-]` for cancelled.
 - Jira keys become links when any todo file has a link to an item of the same Jira project.
 
