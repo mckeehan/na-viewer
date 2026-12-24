@@ -457,7 +457,7 @@ function dayBar(day) {
       el('button', { 'aria-label': 'Next day', onclick: () => goDay(otherDay(day, 1)) }, '›')),
     el('div', { class: 'day' },
       el('div', {}, el('small', {}, nearDays[days] || (days < 0 ? `${-days} days ago` : `In ${days} days`)),
-        el('h2', {}, date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }))),
+        el('h2', {}, date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }).replace(/ (?=\d)/, '\u00a0'))),
       el('label', { class: 'chip' }, 'Other day', picker)),
   ]
 }
@@ -743,7 +743,8 @@ function dateRow(title, when, set) {
   // A time of day stays when the day changes.
   const time = when?.text.slice(10) || '', day = when?.text.slice(0, 10) || ''
   const choose = date => { openRow = null; set(date && date + time) }
-  const input = el('input', { type: 'date', 'aria-label': title + ' date', value: day, onchange: () => { if (input.value) choose(input.value) }, onclick: () => { try { input.showPicker() } catch { /* It opens by itself. */ } } })
+  // Never empty: an iPhone fills in today as it opens an empty one, as if that had been chosen.
+  const input = el('input', { type: 'date', 'aria-label': title + ' date', value: day || isoDate(0), onchange: () => { if (input.value) choose(input.value) }, onclick: () => { try { input.showPicker() } catch { /* It opens by itself. */ } } })
   const near = (name, days) => chip(name, day === isoDate(days), () => choose(isoDate(days)))
   return foldRow(title, when && (when.label || current(when).label), title === 'Due' && when?.isPast,
     el('div', { class: 'row' }, near('Today', 0), near('Tomorrow', 1), near('+1 week', 7)),

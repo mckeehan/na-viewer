@@ -7,6 +7,8 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
+/* On the Home Screen, iOS places what is fixed to the bottom too high, by the height of the status bar, on pages shorter than the screen. So none is. */
+html { min-height: calc(100% + env(safe-area-inset-top)); }
 body { margin: 0; background: var(--back); color: var(--text); font: 17px/1.35 -apple-system, system-ui, sans-serif; overscroll-behavior-y: contain; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
