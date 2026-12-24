@@ -13,13 +13,23 @@ Fetch any of your lists as a Markdown checklist from another computer, with one 
 
 ## Setting it up
 
-First [turn on access](phone.md#setting-it-up) on the Mac, and make sure the other computer can reach it. Choose **Settings > Phone > Pair a Device**. On the other computer, run this with your own code and address:
+You do this once for each computer. In these examples, the Mac is at `https://na.example.com`; use your own address.
+
+1. On the Mac, [turn on access](phone.md#setting-it-up), and make sure the other computer can reach it.
+2. Choose **Settings > Phone > Pair a Device**. You get a code that works for five minutes.
+3. On the other computer, run this with your code in place of `ABCD EFGH`, and a name for the computer in place of `Laptop`:
 
 ```bash
 (umask 077; curl -s https://na.example.com/api/pair -H 'Content-Type: application/json' -d '{"code": "ABCD EFGH", "name": "Laptop", "only": "read"}' | sed 's/.*"key":"\([^"]*\)".*/header = "Authorization: Bearer \1"/' > ~/.na-viewer)
 ```
 
-This saves a key in `~/.na-viewer` that can read your lists but not change them.
+The command does three things:
+
+- It trades the code for a key. `"only": "read"` means the key can read your lists but not change them.
+- It saves the key in the file `~/.na-viewer`, in a form `curl` can use.
+- `umask 077` makes that file readable only by you.
+
+The computer is now listed under the name you gave it in **Settings > Phone**, where you can remove it.
 
 ## Getting a list
 
@@ -27,12 +37,25 @@ This saves a key in `~/.na-viewer` that can read your lists but not change them.
 curl -sK ~/.na-viewer https://na.example.com/api/markdown
 ```
 
-You get your `na` search named `available`, or Next Actions if you have none. Add to the address for something else:
+`-K` tells `curl` to take the key from the file, and `-s` hides its progress. You get your `na` search named `available`, or Next Actions if you have none.
 
-- `?view=work` gives another list, by its name. Write spaces as `%20`.
-- `?by=project` puts the actions under headings by file and project.
+For another list, add `?view=` and its name. This gets a search you saved in `na` as `errands`:
 
-With either in the address, put it in quotes.
+```bash
+curl -sK ~/.na-viewer 'https://na.example.com/api/markdown?view=errands'
+```
+
+Built-in lists work too. Write a space as `%20`, as in `?view=next%20actions`.
+
+To group by file and project instead of context, add `by=project`. With both, put `&` between them:
+
+```bash
+curl -sK ~/.na-viewer 'https://na.example.com/api/markdown?view=errands&by=project'
+```
+
+Keep the quotes around the address, or your shell may misread the `?` and `&`.
+
+To save a list as a file, add `> errands.md` at the end.
 
 ## Reading it
 

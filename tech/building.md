@@ -18,4 +18,4 @@ The app is signed with your Apple Development certificate if you have one, so th
 
 ## Screenshots
 
-Those in `docs/images` were made with invented files, events and log entries. Keep real ones out of them.
+Those in `docs/images` show the files from `scripts/make-samples.sh`, with "Compare train times" started, and invented events and log entries. Keep real ones out of them.

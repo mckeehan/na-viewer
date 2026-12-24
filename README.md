@@ -30,7 +30,7 @@ You need macOS 14 or later, `na`, and Xcode or its command line tools. `doing` i
 open "dist/NA Viewer.app"
 ```
 
-Then see [Getting started](docs/getting-started.md).
+Then see [Getting started](docs/getting-started.md), or try it with [sample files](docs/samples.md).
 
 ## Documentation
 

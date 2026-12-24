@@ -6,18 +6,47 @@
 
 1. Install Atlassian's [acli](https://developer.atlassian.com/cloud/acli/), and sign in with `acli jira auth login`.
 2. In NA Viewer's folder, build the command with `./scripts/build-jira-to-na.sh`.
-3. Create `~/.config/jira-to-na/config.json5`:
+3. Create `~/.config/jira-to-na/config.json5` with your settings:
 
 ```json5
 {
-  file: '~/work/jira.na-taskpaper',         // required; its folder has to exist
-  site: 'https://example.atlassian.net',    // required, for links
-  jql: 'assignee = currentUser() AND statusCategory != Done',  // required
-  project: 'JIRA Tasks',                    // where new items go
-  tags: ['na'],                             // given to new items
+  file: '~/work/jira.na-taskpaper',
+  site: 'https://example.atlassian.net',
+  jql: 'assignee = currentUser() AND statusCategory != Done',
+  project: 'JIRA Tasks',
+  tags: ['na'],
   statusTags: { 'In Progress': ['flagged'], 'Blocked': ['waiting'] },
 }
 ```
+
+| Setting | What it is |
+| --- | --- |
+| `file` | The todo file to fill. Its folder has to exist. |
+| `site` | Your Jira address, used for links |
+| `jql` | Which items to copy; see below |
+| `project` | The project in the file that new items go to. "JIRA Tasks" if you leave it out. |
+| `tags` | Tags every new item gets. `na` if you leave it out, so they are next actions. |
+| `statusTags` | Extra tags that depend on an item's status in Jira; see below. Optional. |
+
+### Choosing the items
+
+`jql` is a search in Jira's own language, the same as in Jira's advanced search. The one above means "assigned to me, and not done". To copy only one Jira project, you could use:
+
+```text
+project = GD AND assignee = currentUser() AND statusCategory != Done
+```
+
+Try your search in Jira first: what it lists there is what you get here.
+
+### Tags that follow the status
+
+With the `statusTags` above:
+
+- When an item moves to In Progress in Jira, it gets `@flagged`, so it stands out.
+- When it moves to Blocked, `@flagged` is removed and it gets `@waiting`.
+- In any other status, it has neither.
+
+The names have to match your statuses in Jira. Tags change only when the status does, so if you remove `@flagged` yourself, it stays off until then.
 
 ## Running it
 

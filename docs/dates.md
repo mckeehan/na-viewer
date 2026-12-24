@@ -1,6 +1,19 @@
 # Dates and repeats
 
-Set dates in the details panel. Type them the way you would say them (`tomorrow`, `fri`, `next week`, `+3 days`, `2027-03-01 14:00`), use the quick buttons, or pick from the calendar.
+Select an action, and set its dates in the details panel. You can pick from the calendar, use the quick buttons, or type:
+
+| Type | For |
+| --- | --- |
+| `today`, `tomorrow` | That day |
+| `fri` | The coming Friday |
+| `next week` | Monday of next week |
+| `today +3 days` | Three days from now |
+| `2027-03-01` | That date |
+| `2027-03-01 14:00` | That date and time |
+
+Keep the `today` in `today +3 days`. Without it, the time of day is saved as well.
+
+An action can have two dates. Say you have to renew your passport by March 1, but can't apply before January 15. Make it **due** on March 1 and **defer** it to January 15. You won't see it among your next actions until January 15, and it is marked overdue after March 1.
 
 ## Due
 
@@ -20,17 +33,38 @@ Deferring an action also puts off its subtasks. You can [defer a whole project](
 
 ## Repeats
 
-Give an action a repeat rule, and finishing it leaves the next one in its place, with its note and subtasks. For example:
+Some actions come back: paying a bill, changing a filter. Give one a repeat rule, and finishing it adds the next one.
 
-- `every month`
-- `every 2 weeks`
-- `every weekday`
-- `every week on monday and thursday`
-- `every month on day 16`
-- `every month on the last day`
+For example, "Pay the water bill" is due on January 10:
 
-The due date moves on, or the defer date if there is no due date. If the action has both, they stay the same distance apart. Dates that have already passed are skipped.
+1. Select it, and find **Repeat** in the details panel.
+2. Type `every month`, or choose it from the button beside the field. The panel shows when the next one would be.
+3. Finish the action as usual. It is marked done, and a new "Pay the water bill" is below it, due on February 10.
 
-Turn on **Count from the day it's finished** for things that depend on when you last did them, such as changing a filter. In the file, that is `after completion` at the end of the rule.
+Notes and subtasks are copied to the new one. If the action also has a defer date, that moves along by the same amount.
 
-Cancelling an action doesn't repeat it. If you finish one with `na complete`, NA Viewer offers to create the next.
+### Rules you can use
+
+| Rule | If you finish the one due on | The next is due on |
+| --- | --- | --- |
+| `every 2 weeks` | Monday, January 4 | Monday, January 18 |
+| `every weekday` | Friday, January 8 | Monday, January 11 |
+| `every week on monday and thursday` | Monday, January 4 | Thursday, January 7 |
+| `every month on day 16` | January 16 | February 16 |
+| `every month on the last day` | January 31 | February 28 |
+
+If you finish one very late, dates that have already passed are skipped. An action with a defer date but no due date repeats from its defer date.
+
+### Counting from when you finish
+
+Some things depend on when you last did them. Suppose you change a filter `every 3 months`. It was due on January 10, but you did it on January 20:
+
+- Normally, the next one is due on April 10, three months after the old date.
+- With **Count from the day it's finished** turned on, it is due on April 20.
+
+In the file, this adds `after completion` to the rule: `@repeat(every 3 months after completion)`.
+
+### Good to know
+
+- Cancelling an action doesn't repeat it.
+- If you finish one with `na complete`, NA Viewer offers to add the next.

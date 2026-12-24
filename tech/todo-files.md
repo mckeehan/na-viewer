@@ -15,7 +15,7 @@ The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that 
 ## What is refused
 
 - A note line that TaskPaper would read as a task or project.
-- A project name with tags, because na doesn't recognize a project whose line has any.
+- A project name with tags, because some of them hide the project from na; see [below](#the-project-reviews-section).
 
 ## Placement
 
@@ -31,12 +31,14 @@ The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that 
 
 ## The Project Reviews section
 
-Review dates and project status are kept in a `Project Reviews:` section, one line per project, because tags on the project itself would hide it from na:
+Review dates and project status are kept in a `Project Reviews:` section, one line per project:
 
 ```text
 Project Reviews:
 	Home:Garden @review(every 2 weeks) @reviewed(2026-12-23)
 	Trip to the Coast @onhold @deferuntil(2027-03-01)
 ```
+
+They aren't tags on the project itself, because na 1.0.5 doesn't recognize a project whose line has a tag with a space in its value, such as `@review(every 2 weeks)`: it lists the project's actions under the one above. Tags without one, such as `@projecttype(sequential)`, are fine.
 
 Renaming a project in the app updates its line. Renaming it elsewhere leaves the line behind.

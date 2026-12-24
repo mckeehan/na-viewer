@@ -4,12 +4,33 @@
 
 ## The next step
 
-When you finish a project's last next action, NA Viewer suggests the one after it. Click **Make Next Action** (⇧⌘N) to tag it `@na`, or ignore the suggestion.
+In many projects, one action leads to the next. NA Viewer helps you keep one of them tagged `@na`.
 
-- Tag a project `@projecttype(sequential)` to get a suggestion after every action you finish in it.
-- Tag it `@projecttype(parallel)` or `@projecttype(singleaction)` to get none.
+Say a project looks like this:
 
-These are the tags an OmniFocus export uses.
+```text
+Trip to the Coast:
+	- Compare train times @na
+	- Reserve the cottage
+	- Make a packing list
+```
+
+Finish "Compare train times", and the project has no next action left. A bar at the bottom suggests **Next step: "Reserve the cottage"**. Click **Make Next Action** (⇧⌘N) to tag it `@na`, or ignore it. While the project still has another action tagged `@na`, nothing is suggested.
+
+### Changing when it suggests
+
+This is up to a tag on the project. Select the project, and type the tag in the **Tags** field of its details:
+
+| Tag | What it does |
+| --- | --- |
+| None | Suggests a step after you finish an action tagged `@na` |
+| `projecttype(sequential)` | Suggests one after any action, tagged `@na` or not |
+| `projecttype(parallel)` | Never suggests one, as the order doesn't matter |
+| `projecttype(singleaction)` | Never suggests one, for lists of unrelated actions |
+
+In the file, the project's line is then `Trip to the Coast: @projecttype(sequential)`. Projects exported from OmniFocus have these tags already.
+
+**Be careful with other tags on a project.** If a tag's value has a space in it, as in `@review(every 2 weeks)`, `na` no longer sees that line as a project, and lists its actions under the project above. The tags in this table are safe. To set a review schedule, a hold or a date, use the controls in the project's details, which avoid the problem.
 
 ## Later and on hold
 

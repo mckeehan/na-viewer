@@ -20,6 +20,8 @@ There is nothing to import. NA Viewer shows the todo files `na` already knows, a
 
 The files stay plain text. Changes you make with `na`, TaskPaper or a text editor show up within about a second, and changes you make here are there for those too.
 
+To try things out first, make some [sample files](samples.md).
+
 ## A quick look around
 
 ![A task list with an action's details](images/todos.png)

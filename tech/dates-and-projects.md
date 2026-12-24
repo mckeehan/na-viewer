@@ -2,7 +2,7 @@
 
 ## Dates
 
-Phrases are TaskPaper's, in English, with weeks starting on Monday (`DateParser.swift`). They are saved as `YYYY-MM-DD`, with a time if one was given.
+Phrases are TaskPaper's, in English, with weeks starting on Monday (`DateParser.swift`). They are saved as `YYYY-MM-DD`, with a time if they have one. A phrase that starts with `+` or `-` counts from this moment, so `+3 days` has a time and `today +3 days` doesn't. A weekday typed for a due or defer date means the next one; in a search it is the one in the current week.
 
 ## Deferred items
 

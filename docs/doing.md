@@ -1,14 +1,27 @@
 # Working with doing
 
-[doing](https://github.com/ttscoff/doing) keeps a log of what you work on. If it is installed, NA Viewer fills it in as you go:
+[doing](https://github.com/ttscoff/doing) keeps a log of what you work on. If it is installed, NA Viewer fills it in as you start and finish actions.
 
-- **Start** an action, and a `doing` entry starts too.
-- **Finish** or **pause** the action, and the entry is finished.
-- **Undo** takes back both.
+## An example
+
+Your file `Home.taskpaper` has the action "Compare train times".
+
+1. At 1:10 PM, click its **play** button. The action is marked as started, and `doing` gets a new entry, as if you had typed:
+
+   ```bash
+   doing now "Compare train times @home"
+   ```
+
+   The `@home` tag comes from the name of the todo file, so you can tell later which file the work was for.
+2. At 1:45 PM, click the **circle** to finish the action. The `doing` entry is finished too, so your log says you spent 35 minutes on it.
+
+**Pausing** also finishes the entry. When you start the action again, it gets a new entry, so each stretch of work is logged. **Undo** takes back the change in both places.
+
+While an action is started, and after you finish it, it has a `@doing(…)` tag with a code. That links it to its log entry, so leave it there. Pausing removes it.
 
 ## Seeing your log
 
-- **An action's details** list the log entries that belong to it.
+- **An action's details** show the log entry from when you last started it. Entries from before a pause stay in your log, but aren't listed there.
 - **[Agenda](agenda.md#doing)** shows everything you logged on a day, whether it came from NA Viewer or not.
 
 ## Settings per folder

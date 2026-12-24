@@ -1,6 +1,6 @@
 # Using NA Viewer
 
-New here? Start with [Getting started](getting-started.md).
+New here? Start with [Getting started](getting-started.md), then try things out with the [sample files](samples.md).
 
 **Every day**
 
