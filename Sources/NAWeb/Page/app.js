@@ -229,8 +229,11 @@ async function show(isQuiet) {
     if (!content || now === drawn) return
     drawn = now
     $('title').textContent = title
+    const top = window.scrollY
     fill($('main'), ...[content].flat())
     drawTabs()
+    // Drawing it again must not lose the place.
+    if (window.scrollY !== top) window.scrollTo(0, top)
   }
 
   // The copy at once, then what the Mac says.
