@@ -157,12 +157,24 @@ struct StepLabel: View {
 
     var body: some View {
         switch step {
-        case .ready(let n): Label(n == 1 ? "1 next action" : "\(n) next actions", systemImage: "arrow.right.circle").foregroundStyle(.secondary)
-        case .missing: Label("No next action", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .ready: Label(step.words, systemImage: "arrow.right.circle").foregroundStyle(.secondary)
+        case .missing: Label(step.words, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             .help("It has actions to do, but none is tagged @na. Right-click one and choose Make Next Action.")
-        case .later(let date): Label("Deferred until " + TagDate(date, hasTime: false).midSentence, systemImage: "hourglass").foregroundStyle(.secondary)
-        case .onHold: Label("On hold", systemImage: "pause.circle").foregroundStyle(.secondary)
-        case .empty: Label("Nothing left to do", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        case .later: Label(step.words, systemImage: "hourglass").foregroundStyle(.secondary)
+        case .onHold: Label(step.words, systemImage: "pause.circle").foregroundStyle(.secondary)
+        case .empty: Label(step.words, systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension NextStep {
+    var words: String {
+        switch self {
+        case .ready(let n): n == 1 ? "1 next action" : "\(n) next actions"
+        case .missing: "No next action"
+        case .later(let date): "Deferred until " + TagDate(date, hasTime: false).midSentence
+        case .onHold: "On hold"
+        case .empty: "Nothing left to do"
         }
     }
 }

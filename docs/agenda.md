@@ -1,6 +1,6 @@
 # Agenda
 
-Agenda shows one day at a time, starting with today. It is first in the left panel.
+Agenda shows one day at a time, starting with today. It is first in the left panel, and in the [phone app](phone.md).
 
 ![Agenda, with events, the doing log and tasks](images/agenda.png)
 
@@ -10,7 +10,7 @@ Use Yesterday, Today and Tomorrow, the arrows (⌘[ and ⌘]), or the calendar b
 
 ## The three sections
 
-Click a section's title to fold it up. It stays that way until you open it again.
+Click a section's title to fold it up. The headings inside a section, such as **Timed** or a project's name, fold the same way. They stay folded until you open them again.
 
 ### Agenda
 
@@ -29,3 +29,12 @@ What you logged with [doing](doing.md) that day, with notes and links. This sect
 ### Tasks
 
 A list of your choice, picked from the menu at its right. It is the same whichever day you look at. At first it is your `na` search named `available`, or Next Actions if you have none.
+
+The menu beside it groups the tasks by file, project or context. A context is where or how you do something: the first tag on the action that isn't a mark of status, such as `@na` or `@flagged`. For example, these two actions go under **Phone** and **Errand**:
+
+```
+- Ask Robin about the spare key @na @phone
+- Order seeds for spring @na @errand
+```
+
+Under a context, what is due first is at the top. Actions without such a tag go under **Other**, at the end.

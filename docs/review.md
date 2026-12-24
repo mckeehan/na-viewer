@@ -18,4 +18,6 @@ Projects come up every week unless you choose otherwise:
 
 Only projects with open actions directly in them are listed. Finished projects and Archive are left out.
 
+You can also review projects [on your phone](phone.md).
+
 NA Viewer keeps the dates in your todo file, in a project named `Project Reviews`. Leave that section in place. If you rename a project outside NA Viewer, it comes up for review again.

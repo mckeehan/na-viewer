@@ -1,6 +1,7 @@
 import AppKit
 import Network
 import NAWeb
+import SwiftUI
 import TaskPaperKit
 
 /// Serves the web API and the page for phones, when the user turns that on. Every request for data needs the key of a paired device.
@@ -23,12 +24,15 @@ final class WebServer {
 
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let sidebar: SidebarStore
+    @ObservationIgnored private let calendars: Calendars
+    /// What `doing` said lately, by day, since phones ask again every half minute and it takes a second.
+    @ObservationIgnored private var logs: [String: (read: Date, log: Log)] = [:]
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var connections: [ObjectIdentifier: NWConnection] = [:]
     @ObservationIgnored private var activity: NSObjectProtocol?
 
-    init(library: Library, sidebar: SidebarStore) {
-        (self.library, self.sidebar) = (library, sidebar)
+    init(library: Library, sidebar: SidebarStore, calendars: Calendars) {
+        (self.library, self.sidebar, self.calendars) = (library, sidebar, calendars)
         devices = UserDefaults.standard.data(forKey: Self.devicesKey).flatMap { try? JSONDecoder().decode([Device].self, from: $0) } ?? []
         additions = UserDefaults.standard.data(forKey: Self.additionsKey).flatMap { try? JSONDecoder().decode(Additions.self, from: $0) } ?? Additions()
         restart()
@@ -180,14 +184,16 @@ final class WebServer {
             library.refresh()
             switch (request.method, request.path) {
             case ("GET", "/api/home"): return .json(home)
-            case ("GET", "/api/everything"): return .json(try everything)
+            case ("GET", "/api/everything"): return .json(try await everything())
             case ("GET", "/api/list"): return .json(try list(request.query))
             case ("GET", "/api/markdown"): return HTTPResponse(type: "text/markdown", body: Data(try markdown(request.query).utf8))
-            case ("GET", "/api/forecast"): return .json(forecast)
+            case ("GET", "/api/agenda"): return .json(agenda([try day(request.query)])[0])
+            case ("GET", "/api/doing"): return .json(await log(try day(request.query)))
             case ("POST", "/api/add"): return .json(try await add(try request.json(WebAddition.self)))
             case ("POST", "/api/capture"): return .text(try await add(try request.json(WebAddition.self)).summary)
             case ("POST", "/api/shortcut"): return .json(try shortcut(for: sender))
             case ("POST", "/api/change"): return .json(try await change(try request.json(WebChange.self)))
+            case ("POST", "/api/project"): return .json(try await change(try request.json(WebProjectChange.self)))
             case ("POST", "/api/undo"): return .json(try await undo(try request.json(Undo.self)))
             default: throw HTTPResponse.problem(404, "There is nothing here.")
             }
@@ -214,27 +220,47 @@ final class WebServer {
 
     private struct Home: Encodable {
         struct View: Encodable { let id: String, title: String, color: String, count: Int, isShown: Bool }
-        struct Project: Encodable { let path: String, title: String, depth: Int, count: Int, status: String? }
+        struct Review: Encodable {
+            let isDue: Bool, last: WebItem.When?, next: WebItem.When?
+            /// Its own schedule, or empty for the usual one.
+            let every: String
+            let isScheduled: Bool, step: String, isStuck: Bool
+        }
+        struct Project: Encodable { let path: String, title: String, depth: Int, count: Int, status: String?, isOnHold: Bool, until: WebItem.When?, review: Review? }
         struct File: Encodable { let file: String, name: String, count: Int, projects: [Project] }
         let views: [View], files: [File]
+        /// The list under the agenda, unless the device has its own choice.
+        let agendaView: String?
+        /// How often projects are reviewed unless they say otherwise, and what else there is to choose.
+        let usualReview: String, reviewChoices: [String]
     }
 
     private var home: Home {
         let open = try! Query("@type = task and \(Filters.notFinished)")
+        let rows = sidebar.rows(library.savedSearches).filter { $0.problem == nil }, now = library.now
+        let usual = UserDefaults.standard.string(forKey: ReviewView.setting) ?? ReviewView.usualAtFirst
         return Home(
-            views: sidebar.rows(library.savedSearches).filter { $0.problem == nil }.map {
+            views: rows.map {
                 .init(id: $0.id, title: $0.view.title, color: $0.view.tint.rawValue, count: library.count($0.view.fullQuery), isShown: $0.isShown)
             },
             files: library.files.map { file in
-                let outline = file.outline, tasks = Set(open.evaluate(outline, now: library.now))
+                let outline = file.outline, tasks = Set(open.evaluate(outline, now: now))
+                let reviews = Dictionary(outline.reviews(every: usual.isEmpty ? nil : usual, now: now).map { ($0.project, $0) }, uniquingKeysWith: { a, _ in a })
                 let projects = outline.projects.filter { outline.isLive($0.id) && !outline.isRecord($0.id) }.map { project in
                     let status = outline.status(of: project.id)
                     return Home.Project(path: outline.naPath(of: project.id), title: project.words, depth: outline.ancestors(of: project.id).count,
                                         count: tasks.intersection(outline.descendants(of: project.id)).count,
-                                        status: status.isOnHold ? "On hold" : status.until.flatMap { $0.date > library.now ? "Until " + $0.midSentence : nil })
+                                        status: status.isOnHold ? "On hold" : status.until.flatMap { $0.date > now ? "Until " + $0.midSentence : nil },
+                                        isOnHold: status.isOnHold, until: status.until.map { .init($0, now) },
+                                        review: reviews[project.id].map { review in
+                                            .init(isDue: review.isDue, last: review.last.map { .init($0, now) }, next: review.next.map { .init($0, now) }, every: review.own ?? "",
+                                                  isScheduled: review.every != nil, step: review.step.words, isStuck: review.step == .missing)
+                                        })
                 }
                 return .init(file: file.url.path, name: file.name, count: tasks.filter(outline.isLive).count, projects: projects)
-            })
+            },
+            agendaView: AgendaLine.search(rows, UserDefaults.standard.string(forKey: AgendaLine.searchSetting) ?? "")?.id,
+            usualReview: usual, reviewChoices: ReviewView.choices)
     }
 
     private struct List: Encodable {
@@ -297,31 +323,90 @@ final class WebServer {
         return MarkdownList(files, now: library.now).text(title: view.title, empty: view.emptyMessage, by: grouping)
     }
 
-    /// What a device keeps, to show when the Mac can't be reached.
-    private struct Everything: Encodable { let home: Home, views: [String: List], files: [String: List], forecast: Forecast }
+    /// What a device keeps, to show when the Mac can't be reached. The agenda is that of yesterday and the days ahead, by date.
+    private struct Everything: Encodable { let home: Home, views: [String: List], files: [String: List], agenda: [String: Agenda], doing: [String: Log] }
 
-    private var everything: Everything {
-        get throws {
-            let home = home
-            return Everything(home: home, views: Dictionary(try home.views.map { ($0.id, try list(["view": $0.id])) }, uniquingKeysWith: { a, _ in a }),
-                              files: Dictionary(try home.files.map { ($0.file, try list(["file": $0.file])) }, uniquingKeysWith: { a, _ in a }), forecast: forecast)
+    private func everything() async throws -> Everything {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: library.now)
+        let days = (-1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        // First, as the files can change while `doing` runs.
+        var doing: [String: Log] = [:]
+        for day in days.prefix(2) { doing[Self.name(day)] = await log(day) }
+        let home = home
+        return Everything(home: home, views: Dictionary(try home.views.map { ($0.id, try list(["view": $0.id])) }, uniquingKeysWith: { a, _ in a }),
+                          files: Dictionary(try home.files.map { ($0.file, try list(["file": $0.file])) }, uniquingKeysWith: { a, _ in a }),
+                          agenda: Dictionary(agenda(days).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a }), doing: doing)
+    }
+
+    private struct Agenda: Encodable {
+        struct Event: Encodable { let title: String, calendar: String, details: String, color: String }
+        /// An event, or an item and why it is listed.
+        struct Line: Encodable {
+            let event: Event?, item: WebItem?, reason: String?
+            /// When it is, in words and in milliseconds since 1970. Nil for the whole day.
+            let label: String?, clock: String?, time: Double?
+            /// Whether it is something to be ready for.
+            let isAhead: Bool
+        }
+        /// As in 2026-12-24.
+        let day: String, lines: [Line]
+        /// `on`, `off`, or `denied` by macOS.
+        let events: String
+        /// Whether there is a doing log to ask for.
+        let hasLog: Bool
+    }
+
+    private static func name(_ day: Date) -> String { TagDate(day, hasTime: false).text }
+
+    /// The day asked for, or today.
+    private func day(_ query: [String: String]) throws -> Date {
+        guard let text = query["day"], !text.isEmpty else { return Calendar.current.startOfDay(for: library.now) }
+        guard text.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil, let day = DateParser().parse(text) else { throw HTTPResponse.problem(400, "“day” is a date such as 2026-12-24.") }
+        return day
+    }
+
+    /// The agenda of some days in a row.
+    private func agenda(_ days: [Date]) -> [Agenda] {
+        guard let first = days.first, let last = days.last, let end = Calendar.current.date(byAdding: .day, value: 1, to: last) else { return [] }
+        let files = library.files, found = calendars.events(in: DateInterval(start: first, end: end))
+        let events = !UserDefaults.standard.bool(forKey: Calendars.setting) ? "off" : found == nil ? "denied" : "on"
+        return days.map { day in
+            let lines = AgendaLine.lines(files.map(\.outline), found ?? [], on: day, now: library.now).map { line -> Agenda.Line in
+                let clock = line.time?.formatted(date: .omitted, time: .shortened), time = line.time.map { $0.timeIntervalSince1970 * 1000 }, isAhead = line.isAhead(on: day)
+                switch line {
+                case .event(let event, _):
+                    return .init(event: .init(title: event.title, calendar: event.calendar, details: event.details, color: Self.hex(event.color)), item: nil, reason: nil,
+                                 label: clock == nil ? nil : event.times(on: day), clock: clock, time: time, isAhead: isAhead)
+                case .entry(let entry):
+                    let file = files[entry.file]
+                    return .init(event: nil, item: web(file.outline.items[entry.item], file), reason: "\(entry.reason)", label: clock, clock: clock, time: time, isAhead: isAhead)
+                }
+            }
+            return Agenda(day: Self.name(day), lines: lines, events: events, hasLog: Doing.isOn)
         }
     }
 
-    private struct Forecast: Encodable {
-        struct Entry: Encodable { let reason: String, item: WebItem }
-        struct Day: Encodable { let title: String, date: String, day: String?, items: [Entry] }
-        let days: [Day], later: Int
+    private static func hex(_ color: Color) -> String {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return "#808080" }
+        return "#" + [c.redComponent, c.greenComponent, c.blueComponent].map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined()
     }
 
-    private var forecast: Forecast {
-        let files = library.files, found = ForecastDay.days(files.map(\.outline), count: 28, now: library.now)
-        return Forecast(days: found.days.filter { !$0.entries.isEmpty }.map { day in
-            let isNear = day.date.map { Calendar.current.isDateInToday($0) || Calendar.current.isDateInTomorrow($0) } ?? false
-            return .init(title: day.date.map { isNear ? TagDate($0, hasTime: false).relative(to: library.now) : $0.formatted(.dateTime.weekday(.wide)) } ?? "Past Due",
-                         date: day.date?.formatted(.dateTime.month().day()) ?? "", day: day.date.map { TagDate($0, hasTime: false).text },
-                  items: day.entries.map { .init(reason: "\($0.reason)", item: web(files[$0.file].outline.items[$0.item], files[$0.file])) })
-        }, later: found.later)
+    /// What `doing` logged on a day. Without entries when it can't be read.
+    private struct Log: Encodable {
+        struct Entry: Encodable { let time: String, title: String, section: String, notes: [String] }
+        let entries: [Entry]?
+    }
+
+    private func log(_ day: Date) async -> Log {
+        let name = Self.name(day)
+        guard Doing.isOn, day <= library.now else { return Log(entries: []) }
+        if let kept = logs[name], Date().timeIntervalSince(kept.read) < 20 { return kept.log }
+        let log = Log(entries: await Doing.entries(on: day)?.map {
+            .init(time: $0.start.formatted(date: .omitted, time: .shortened), title: $0.title, section: $0.section, notes: $0.noteLines)
+        })
+        logs = logs.filter { Date().timeIntervalSince($0.value.read) < 20 }
+        logs[name] = (Date(), log)
+        return log
     }
 
     private func web(_ item: Item, _ file: TodoFile) -> WebItem { WebItem(item, in: file.outline, file: file.url.path, now: library.now) }
@@ -340,6 +425,8 @@ final class WebServer {
         let change: UUID?
         /// The item as it is now, if it is still there.
         let item: WebItem?
+        /// What could become its project's next action, now that this one is closed.
+        var next: WebItem?
     }
     private struct Undo: Decodable { let change: UUID }
 
@@ -363,7 +450,16 @@ final class WebServer {
         let new = try file(change.file), items = new.outline.items
         // It stays on its line, unless it was moved.
         let now = if case .move = edit { items.first { $0.text == item.text } } else { items.indices.contains(item.id) ? items[item.id] : nil }
-        return done(made, now.map { web($0, new) })
+        logs = [:]
+        var done = done(made, now.map { web($0, new) })
+        if let made, made.id == library.lastChange?.id { done.next = library.following.map { web($0.item, $0.file) } }
+        return done
+    }
+
+    private func change(_ change: WebProjectChange) async throws -> Done {
+        try await library.whenFree()
+        let file = try file(change.file)
+        return done(try await library.make(try change.edit(in: file.outline), on: file.url), nil)
     }
 
     private func done(_ change: Library.Change?, _ item: WebItem?) -> Done { Done(summary: change?.summary ?? "Nothing to change", change: change?.id, item: item) }
@@ -372,6 +468,7 @@ final class WebServer {
         try await library.whenFree()
         guard library.lastChange?.id == undo.change else { throw HTTPResponse.problem(409, "Something else has changed since, so that can’t be undone here.") }
         try await library.takeBack()
+        logs = [:]
         return ["summary": "Undone"]
     }
 }

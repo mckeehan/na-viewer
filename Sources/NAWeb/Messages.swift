@@ -7,7 +7,7 @@ public struct WebItem: Encodable, Equatable {
     public struct When: Encodable, Equatable {
         let text: String, label: String, isPast: Bool
 
-        init(_ date: TagDate, _ now: Date) { (text, label, isPast) = (date.text, date.relative(to: now), date.isPast(now)) }
+        public init(_ date: TagDate, _ now: Date) { (text, label, isPast) = (date.text, date.relative(to: now), date.isPast(now)) }
     }
 
     let file: String, line: Int, text: String, type: String
@@ -19,6 +19,10 @@ public struct WebItem: Encodable, Equatable {
     let due: When?, deferred: When?
     let priority: String?
     let isFlagged: Bool, isToday: Bool, isNext: Bool
+    /// The rule in `@repeat(…)`.
+    let `repeat`: String?
+    /// Its first tag that says where or how it is done.
+    let context: String?
     /// Put off until later, by its own date or by its project.
     let isWaiting: Bool
     /// The tags not told in another field.
@@ -33,8 +37,10 @@ public struct WebItem: Encodable, Equatable {
         (due, deferred) = (item.due.map { When($0, now) }, item.deferred.map { When($0, now) })
         priority = item.priority
         (isFlagged, isToday, isNext) = (item.isFlagged, item.isToday, item.tag("na") != nil)
+        self.repeat = item.repeats
+        context = item.context
         isWaiting = outline.isDeferred(item.id, now: now)
-        let told: Set = ["due", "defer", "priority", "flagged", "today", "na", "done", "started", "doing", "cancelled", "canceled"]
+        let told: Set = ["due", "defer", "priority", "flagged", "today", "na", "done", "started", "doing", "cancelled", "canceled", "repeat"]
         tags = item.tags.filter { !told.contains($0.name) }.map { Tag(name: $0.name, value: $0.value) }
     }
 }
@@ -96,6 +102,11 @@ public struct WebChange: Decodable {
     /// The project to move it to.
     let project: String?
     let subtask: String?
+    /// A repeat rule. Empty removes it.
+    let `repeat`: String?
+    /// As typed: `name` or `name(value)`.
+    let addTag: String?
+    let removeTag: String?
 
     /// The item as it was seen. When it has moved it is still found, but not once its text is different, or is there twice.
     public func item(in outline: Outline) throws -> Item {
@@ -131,6 +142,23 @@ public struct WebChange: Decodable {
         }
         if let project { edits.append(.move(item, to: try Self.project(project, in: outline))) }
         if let subtask { edits.append(.addSubtask(subtask, to: item)) }
+        if let rule = self.repeat?.split(whereSeparator: \.isWhitespace).joined(separator: " ") {
+            guard rule.isEmpty || RepeatRule(rule) != nil else { throw EditError("“\(rule)” isn’t a repeat rule. Try every month, every 2 weeks after completion, or every week on monday.") }
+            edits.append(set("repeat", rule.isEmpty ? nil : rule))
+        }
+        if let addTag {
+            guard let (name, value) = TagInput.parse(addTag) else { throw EditError("Tag names can use letters, numbers, “-”, “_” and “.”.") }
+            let states: [String: TaskState] = ["started": .inProgress, "done": .done, "cancelled": .cancelled, "canceled": .cancelled]
+            if value == nil, item.type == .task, let state = states[name] {
+                edits.append(item.edit(to: state))
+            } else if let value, ["due", "defer"].contains(name) {
+                edits.append(set(name, try Self.date(value, now)))
+            } else {
+                // Naming a tag that is already there shouldn't clear its value.
+                edits.append(value == nil && item.tag(name) != nil ? nil : set(name, value ?? ""))
+            }
+        }
+        if let removeTag { edits.append(set(removeTag, nil)) }
         guard edits.count == 1 else { throw HTTPResponse.problem(400, "Make one change at a time.") }
         return edits[0]
     }
@@ -143,6 +171,34 @@ public struct WebChange: Decodable {
     static func project(_ path: String, in outline: Outline) throws -> Item {
         guard let project = outline.projects.first(where: { outline.naPath(of: $0.id) == path && !outline.isRecord($0.id) }) else { throw EditError("The project \(path) is no longer there.") }
         return project
+    }
+}
+
+/// One change to a project as a whole. Exactly one of the fields after `project` says what to change.
+public struct WebProjectChange: Decodable {
+    public let file: String
+    /// As in `Home:Garden`.
+    let project: String
+    /// Records today as its last review.
+    let isReviewed: Bool?
+    /// How often to review it: a rule, `never`, or empty for the usual.
+    let every: String?
+    let isOnHold: Bool?
+    /// The date it is deferred to. Empty removes it.
+    let until: String?
+
+    public func edit(in outline: Outline, now: Date = Date()) throws -> Edit {
+        let item = try WebChange.project(project, in: outline)
+        guard [isReviewed != nil, every != nil, isOnHold != nil, until != nil].count(where: { $0 }) == 1 else { throw HTTPResponse.problem(400, "Make one change at a time.") }
+        if let every {
+            guard every.isEmpty || every == Outline.neverReviewed || RepeatRule(every) != nil else { throw EditError("“\(every)” isn’t a schedule. Try every 2 weeks.") }
+            return .review(item, every: every)
+        }
+        if isReviewed == true { return .review(item, reviewed: now) }
+        var status = outline.status(of: item.id)
+        if let isOnHold { status.isOnHold = isOnHold }
+        if let until { status.until = until.isEmpty ? nil : TagDate(try WebChange.date(until, now)) }
+        return .setStatus(item, status)
     }
 }
 

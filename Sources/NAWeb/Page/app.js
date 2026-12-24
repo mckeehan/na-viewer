@@ -41,7 +41,7 @@ async function api(path, body, seconds = body ? 25 : 10) {
 
 // ---- The copy kept on this phone, for when the Mac can't be reached ----
 
-// { at, home, views: { id: list }, files: { path: list }, forecast }
+// { at, home, views: { id: list }, files: { path: list }, agenda: { day: agenda }, doing: { day: log } }
 let kept = null
 let isStale = true
 
@@ -79,12 +79,13 @@ async function keepCopy() {
 }
 
 // Two places to read from, asked the same way.
-const mac = { home: () => api('home'), forecast: () => api('forecast'), list: where => api('list?' + new URLSearchParams(where)) }
+const mac = { home: () => api('home'), agenda: day => api('agenda?day=' + day), list: where => api('list?' + new URLSearchParams(where)) }
 
 const orMissing = found => { if (!found) throw new Problem('This hasn’t been kept on this phone, and your Mac can’t be reached.', 0); return found }
 const copy = {
   home: async () => orMissing(kept?.home),
-  forecast: async () => orMissing(kept?.forecast),
+  // Only yesterday and the week ahead are kept. The screen says so for other days.
+  agenda: async day => kept?.agenda?.[day] || null,
   list: async where => {
     if (where.view) return orMissing(kept?.views[where.view])
     if (where.file && !where.project) return orMissing(kept?.files[where.file])
@@ -155,24 +156,26 @@ function el(tag, props = {}, ...children) {
     else if (name === 'value') node.value = value
     else node.setAttribute(name, value === true ? '' : value)
   }
-  node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false))
+  node.append(...children.flat(9).filter(c => c !== null && c !== undefined && c !== false))
   return node
 }
 
 // Puts these in place of what a node has, leaving out what doesn't apply.
-const fill = (node, ...children) => node.replaceChildren(...children.flat().filter(c => c || c === 0))
+const fill = (node, ...children) => node.replaceChildren(...children.flat(9).filter(c => c || c === 0))
 
 const toastBox = $('toast')
 let toastTimer
+// With one action, or several.
 function toast(text, action, isBad) {
   clearTimeout(toastTimer)
   const box = toastBox
   // A dialog covers everything outside it.
   ;($('sheet').open ? $('sheet') : document.body).append(box)
   box.className = isBad ? 'bad' : ''
-  fill(box, el('span', {}, text), action ? el('button', { onclick: () => { box.hidden = true; action.run() } }, action.title) : '')
+  const actions = [action].flat().filter(Boolean)
+  fill(box, el('span', {}, text), actions.map(a => el('button', { onclick: () => { box.hidden = true; a.run() } }, a.title)))
   box.hidden = false
-  toastTimer = setTimeout(() => { box.hidden = true }, isBad ? 8000 : 6000)
+  toastTimer = setTimeout(() => { box.hidden = true }, actions.length > 1 ? 12000 : isBad ? 8000 : 6000)
 }
 const fail = e => toast(e.message, null, true)
 
@@ -183,7 +186,12 @@ let place = {}
 let turn = 0
 
 const go = where => { location.hash = '#' + new URLSearchParams(where) }
-const here = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+function here() {
+  const place = Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+  // It opens on the agenda, which took the place of a forecast.
+  if (place.at === 'forecast' || !(place.at || place.view || place.file)) place.at = 'agenda'
+  return place
+}
 
 let drawn = ''
 
@@ -202,12 +210,13 @@ async function show(isQuiet) {
     // What the screen is made from, to leave it alone when nothing in it changed.
     const seen = []
     const noting = Object.fromEntries(Object.entries(source).map(([name, ask]) => [name, async where => { const got = await ask(where); seen.push(got); return got }]))
+    noting.isMac = source === mac
     if (place.at || place.view) home = home || await noting.home()
-    const screen = { search: searchScreen, forecast: forecastScreen, waiting: waitingScreen, more: moreScreen }[place.at] || (place.view || place.file ? listScreen : homeScreen)
-    const [title, content] = await screen(noting, isQuiet)
+    const screen = { search: searchScreen, agenda: agendaScreen, review: reviewScreen, waiting: waitingScreen, more: moreScreen }[place.at] || (place.view || place.file ? listScreen : homeScreen)
+    const [title, content, shown] = await screen(noting, isQuiet)
     // Another screen may have been chosen while this one loaded.
     if (mine !== turn) return
-    const now = JSON.stringify([location.hash, seen, place.at === 'waiting' && outbox(), new Date().toDateString()])
+    const now = JSON.stringify([location.hash, seen, shown, place.at === 'waiting' && outbox(), new Date().toDateString()])
     if (!content || now === drawn) return
     drawn = now
     $('title').textContent = title
@@ -253,9 +262,16 @@ const todayView = () => home?.views.find(v => v.id === 'today' || v.title === 'T
 const isTab = p => Boolean(p.view && !p.file && p.view === todayView()?.id)
 
 function drawTabs() {
-  const today = todayView()
-  const tabs = [['Lists', {}, (!place.at || place.at === 'more') && !isTab(place)], today && ['Today', { view: today.id }, isTab(place)], ['Forecast', { at: 'forecast' }, place.at === 'forecast'], ['Search', { at: 'search' }, place.at === 'search']]
-  fill($('tabs'), ...tabs.filter(Boolean).map(([title, where, isHere]) => el('button', { 'aria-current': isHere && 'page', onclick: () => go(where) }, title)))
+  const today = todayView(), due = home ? reviewed(home).filter(r => r.review.isDue).length : 0
+  const isInReview = place.at === 'review' || place.from === 'review'
+  const tabs = [
+    ['Agenda', { at: 'agenda' }, place.at === 'agenda'],
+    ['Lists', { at: 'lists' }, !isInReview && !isTab(place) && (!place.at || place.at === 'lists' || place.at === 'more')],
+    today && ['Today', { view: today.id }, isTab(place)],
+    ['Review', { at: 'review' }, isInReview, due],
+    ['Search', { at: 'search' }, place.at === 'search'],
+  ]
+  fill($('tabs'), ...tabs.filter(Boolean).map(([title, where, isHere, count]) => el('button', { 'aria-current': isHere && 'page', onclick: () => go(where) }, title, count ? el('small', {}, String(count)) : '')))
 }
 
 const link = (title, count, where, { small, color, depth } = {}) => el('button', { class: 'link' + (depth ? ' in' + Math.min(depth, 3) : ''), onclick: () => go(where) },
@@ -296,7 +312,7 @@ async function shortcutScreen() {
     el('p', {}, 'Then start it from the Home Screen, the Action button, or by saying its name to Siri.'),
     el('p', { class: 'hint' }, 'The key above can only add actions. It isn’t shown again; setting this up again makes a new one, and the old one stops working. It also stops when this phone is removed in NA Viewer’s settings. Don’t share the shortcut, as the key is in it.')]
   const wrong = el('p', { class: 'bad-text', role: 'alert' })
-  const draw = (...content) => openSheet(el('div', { class: 'bar' }, el('span', {}, ''), el('b', {}, 'iPhone Shortcut'), el('button', { onclick: closeSheet }, 'Done')), ...content)
+  const draw = (...content) => openSheet(el('div', { class: 'bar' }, el('span', {}, ''), el('b', {}, 'iPhone Shortcut'), el('button', { onclick: closeSheet }, 'Close')), ...content)
   const button = el('button', { class: 'main', onclick: async () => {
     button.disabled = true
     try { draw(...steps(await api('shortcut', {}))) } catch (e) { wrong.textContent = e.message; button.disabled = false }
@@ -322,7 +338,9 @@ async function listScreen(from) {
   const [list] = await Promise.all([from.list(place), place.file ? from.home().then(h => { home = h }) : null])
   const file = home.files.find(f => f.file === place.file)
   const projects = file && !place.project ? file.projects : []
+  const project = file?.projects.find(p => p.path === place.project)
   return [list.title, [
+    project && projectCard(file, project),
     ...sections(list, !place.file, list.empty),
     projects.length ? el('h2', {}, 'Projects') : '',
     projects.length ? el('div', { class: 'card' }, projects.map(p => link(p.title, p.count, { file: place.file, project: p.path }, { small: p.status, depth: p.depth }))) : '',
@@ -353,7 +371,6 @@ const daysTo = text => Math.round((new Date(text.slice(0, 10) + 'T12:00') - new 
 const nearDays = { '-1': 'Yesterday', 0: 'Today', 1: 'Tomorrow' }
 
 // The Mac says these as of when it was asked, which for a kept copy may be days ago.
-const dayTitle = ({ day, title }) => day ? nearDays[daysTo(day)] || new Date(day + 'T12:00').toLocaleDateString([], { weekday: 'long' }) : title
 function current(when) {
   if (!when) return when
   const days = daysTo(when.text), date = new Date(when.text.slice(0, 10) + 'T' + (when.text.slice(11) || '12:00'))
@@ -361,16 +378,241 @@ function current(when) {
   return { text: when.text, label: day + (when.text.length > 10 ? ' ' + date.toLocaleTimeString([], { timeStyle: 'short' }) : ''), isPast: when.text.length > 10 ? date < new Date() : days < 0 }
 }
 
-async function forecastScreen(from) {
-  const found = await from.forecast()
-  const nodes = found.days.flatMap(day => [
-    el('h2', { class: day.date ? '' : 'late' }, dayTitle(day), day.date && el('small', {}, day.date)),
-    el('div', { class: 'card' }, day.items.map(e => row(e.item, 0, (e.reason === 'available' ? 'Available · ' : '') + e.item.project.split(':').join(' › ')))),
-  ])
-  if (!nodes.length) nodes.push(el('p', { class: 'empty' }, 'Nothing is due in the next four weeks.'))
-  if (found.later) nodes.push(el('p', { class: 'empty' }, found.later === 1 ? '1 more item is due after that.' : `${found.later} more items are due after that.`))
-  return ['Forecast', nodes]
+// ---- Agenda ----
+
+// A section that folds up under its title. While it is folded, `folded` is shown beside the title.
+function foldCard(name, title, { count, folded, extra }, ...content) {
+  const inside = el('div', { class: 'inside' }, ...content)
+  const more = el('span', { class: 'folded' }, count ? el('span', { class: 'count' }, String(count)) : '', folded || '')
+  const head = el('button', { class: 'fold', onclick: () => { store.set('fold-' + name, inside.hidden ? null : '1'); set() } }, el('b', {}, title), el('i', {}, '›'), more)
+  function set() {
+    const isFolded = Boolean(store.get('fold-' + name))
+    inside.hidden = isFolded
+    more.hidden = !isFolded
+    head.setAttribute('aria-expanded', String(!isFolded))
+  }
+  set()
+  return el('section', { class: 'card', id: 'card-' + name }, el('div', { class: 'head' }, head, extra), inside)
 }
+
+const otherDay = (day, by) => isoDate(daysTo(day) + by)
+const goDay = day => go(day === isoDate(0) ? { at: 'agenda' } : { at: 'agenda', day })
+
+// Headings that fold up what is under them. Those that are folded are remembered by name.
+const foldedGroups = () => { try { return new Set(JSON.parse(store.get('fold-groups'))) } catch { return new Set() } }
+function foldGroup(name, title, small, count, ...content) {
+  const inside = el('div', {}, ...content), hidden = el('span', { class: 'count' }, String(count))
+  const head = el('button', { class: 'group-head', onclick: () => {
+    const folded = foldedGroups()
+    if (!folded.delete(name)) folded.add(name)
+    store.set('fold-groups', folded.size ? JSON.stringify([...folded]) : null)
+    set()
+  } }, el('i', {}, '›'), el('span', {}, title, small && el('small', {}, small)), hidden)
+  function set() {
+    const isFolded = foldedGroups().has(name)
+    inside.hidden = isFolded
+    hidden.hidden = !isFolded
+    head.setAttribute('aria-expanded', String(!isFolded))
+  }
+  set()
+  return el('div', {}, el('h3', {}, head), inside)
+}
+
+const fileName = path => home.files.find(f => f.file === path)?.name
+
+// The tasks under their project, or under their context: the first tag that says where or how, such as @phone.
+function taskGroups(list, isByContext) {
+  if (!list.count) return el('p', { class: 'none' }, list.empty)
+  const groups = new Map()
+  for (const section of list.sections) for (const item of section.items) {
+    const context = item.context || '', path = item.project.split(':').join(' › ')
+    const name = isByContext ? 'context ' + context : 'project ' + item.file + ' ' + item.project
+    if (!groups.has(name)) groups.set(name, isByContext ? { title: context ? context[0].toUpperCase() + context.slice(1) : 'Other', items: [] } : { title: path || section.title, small: path && path !== section.title && section.title, items: [] })
+    groups.get(name).items.push(item)
+  }
+  let found = [...groups]
+  if (isByContext) {
+    const due = item => item.due?.text || '9'
+    for (const [, group] of found) group.items.sort((a, b) => due(a) < due(b) ? -1 : due(a) > due(b) ? 1 : a.title.localeCompare(b.title, undefined, { numeric: true }))
+    found = [...found.filter(([name]) => name !== 'context '), ...found.filter(([name]) => name === 'context ')]
+  }
+  const shown = list.sections.reduce((n, s) => n + s.items.length, 0)
+  return [found.map(([name, g]) => foldGroup(name, g.title, g.small, g.items.length, g.items.map(item => isByContext ? row(item, 0, placeOf(item)) : row(item, item.depth)))),
+    shown < list.count && el('p', { class: 'none' }, `The first ${shown} of ${list.count}.`)]
+}
+
+// Its project, and its file when there are several.
+function placeOf(item) {
+  const file = fileName(item.file)
+  return [item.project.split(':').join(' › '), home.files.length > 1 && file !== item.project && file].filter(Boolean).join(' · ')
+}
+
+function dayBar(day) {
+  const days = daysTo(day), date = new Date(day + 'T12:00')
+  const picker = el('input', { type: 'date', value: day, 'aria-label': 'Choose a day', onchange: () => picker.value && goDay(picker.value), onclick: () => { try { picker.showPicker() } catch { /* It opens by itself. */ } } })
+  return [
+    el('div', { class: 'days' },
+      el('button', { 'aria-label': 'Previous day', onclick: () => goDay(otherDay(day, -1)) }, '‹'),
+      el('div', {}, [-1, 0, 1].map(n => el('button', { 'aria-pressed': String(n === days), onclick: () => goDay(isoDate(n)) }, nearDays[n]))),
+      el('button', { 'aria-label': 'Next day', onclick: () => goDay(otherDay(day, 1)) }, '›')),
+    el('div', { class: 'day' },
+      el('div', {}, el('small', {}, nearDays[days] || (days < 0 ? `${-days} days ago` : `In ${days} days`)),
+        el('h2', {}, date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }))),
+      el('label', { class: 'chip' }, 'Other day', picker)),
+  ]
+}
+
+function eventRow(line) {
+  const node = el('div', { class: 'item event' }, el('span', { class: 'check' }, el('i', {}, '')),
+    el('div', { class: 'open-item' }, el('div', { class: 'words' }, line.event.title), el('div', { class: 'marks' }, line.label && el('span', {}, line.label), el('span', { class: 'own' }, line.event.details || line.event.calendar))))
+  // Not as an attribute, which the page isn't allowed to have.
+  node.style.setProperty('--own', line.event.color)
+  return node
+}
+
+function agendaRow(line) {
+  if (line.event) return eventRow(line)
+  return row(line.item, 0, (line.reason === 'available' ? 'Available · ' : '') + placeOf(line.item))
+}
+
+async function agendaScreen(from) {
+  home = await from.home()
+  const day = /^\d{4}-\d\d-\d\d$/.test(place.day || '') ? place.day : isoDate(0), isToday = day === isoDate(0)
+  // Its own choice of list, while that is still there.
+  const view = home.views.find(v => v.id === store.get('agendaView')) || home.views.find(v => v.id === home.agendaView)
+  const [agenda, tasks] = await Promise.all([from.agenda(day), view ? from.list({ view: view.id }) : null])
+  const lines = agenda?.lines || []
+  const timed = lines.filter(l => l.isAhead), next = timed.find(l => !isToday || l.time > Date.now())
+  const nextText = next ? next.clock + '  ' + (next.event || next.item).title : timed.length ? 'Nothing more today' : ''
+  const column = (title, found) => foldGroup('agenda ' + title, title, '', found.length, found.length ? found.map(agendaRow) : el('p', { class: 'none' }, 'Nothing'))
+  const isByContext = store.get('agendaGroup') === 'context'
+  const by = (title, is) => el('button', { 'aria-pressed': String(is === isByContext), onclick: () => { store.set('agendaGroup', is ? 'context' : null); reload() } }, title)
+  return ['Agenda', [
+    dayBar(day),
+    foldCard('agenda', 'Agenda', { count: lines.length, folded: nextText, extra: el('button', { class: 'plus', 'aria-label': 'Add an action due on this day', onclick: () => addScreen(undefined, day) }, '+') },
+      agenda ? [column('All Day + No Time', lines.filter(l => !l.time)), column('Timed', lines.filter(l => l.time))] : el('p', { class: 'none' }, 'This day isn’t kept on this phone. It shows once your Mac answers.'),
+      agenda?.events === 'off' && el('p', { class: 'none' }, 'To see your calendar too, turn on Calendars in NA Viewer’s settings on your Mac.'),
+      agenda?.events === 'denied' && el('p', { class: 'none' }, 'macOS isn’t letting NA Viewer read your calendars.')),
+    agenda?.hasLog && foldCard('doing', 'Doing', {}, logBox(day, from.isMac)),
+    foldCard('tasks', 'Tasks', { count: tasks?.count, extra: view && el('select', { 'aria-label': 'The list shown here', onchange: e => { store.set('agendaView', e.target.value); reload() } }, home.views.map(v => el('option', { value: v.id, selected: v === view }, v.title))) },
+      tasks ? [el('div', { class: 'by', role: 'group', 'aria-label': 'Group by' }, by('Project', false), by('Context', true)), taskGroups(tasks, isByContext)] : el('p', { class: 'none' }, 'There are no lists.')),
+  ], nextText + (store.get('agendaView') || '') + isByContext]
+}
+
+// Fetched apart from the rest, because reading the log takes the Mac a second.
+const logs = {}
+function logBox(day, isMac) {
+  const box = el('div', { id: 'log', 'data-day': day })
+  const isAhead = daysTo(day) > 0
+  drawLog(box, day, isAhead ? { entries: [] } : logs[day] || kept?.doing?.[day])
+  if (isMac && !isAhead) api('doing?day=' + day).then(log => { logs[day] = log }, () => { logs[day] ||= kept?.doing?.[day] || { entries: null } }).then(() => {
+    const now = $('log')
+    if (now?.dataset.day === day) drawLog(now, day, logs[day])
+  })
+  return box
+}
+
+function drawLog(box, day, log) {
+  const text = JSON.stringify(log) || ''
+  if (box.dataset.log === text && box.childNodes.length) return
+  box.dataset.log = text
+  const none = text => el('p', { class: 'none' }, text)
+  if (!log) return fill(box, none('Reading the log…'))
+  if (!log.entries) return fill(box, none('Couldn’t read the doing log.'))
+  if (!log.entries.length) return fill(box, none(daysTo(day) >= 0 ? 'Nothing logged yet.' : 'Nothing was logged.'))
+  fill(box, log.entries.map(e => el('div', { class: 'entry' }, el('time', {}, e.time), el('div', {}, el('div', {}, el('b', {}, linked(e.title)), ' ', el('small', {}, e.section)), e.notes.length ? el('ul', {}, e.notes.map(n => el('li', {}, linked(n)))) : ''))))
+}
+
+// Text with its web addresses, bare or as [words](address), made into links.
+function linked(text) {
+  const nodes = []
+  let at = 0
+  for (const m of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s<>]+/g)) {
+    nodes.push(text.slice(at, m.index), el('a', { href: m[2] || m[0], target: '_blank', rel: 'noopener noreferrer' }, m[1] || m[0]))
+    at = m.index + m[0].length
+  }
+  return [...nodes, text.slice(at)].filter(Boolean)
+}
+
+// ---- Projects and their review ----
+
+// Every project that can be reviewed, with the file it is in.
+const reviewed = home => home.files.flatMap(file => file.projects.filter(p => p.review).map(p => ({ ...p, file })))
+
+function reviewRow(p) {
+  const place = [...p.path.split(':').slice(0, -1).reverse(), p.file.name].join(' · ')
+  return el('button', { class: 'link', onclick: () => go({ file: p.file.file, project: p.path, from: 'review' }) },
+    el('span', {}, p.title, el('small', {}, place), el('small', { class: p.review.isStuck ? 'stuck' : '' }, (p.review.isStuck ? '⚠ ' : '') + p.review.step)),
+    el('span', { class: 'count' }, p.review.isDue || !p.review.next ? '' : current(p.review.next).label))
+}
+
+async function reviewScreen(from) {
+  home = await from.home()
+  const all = reviewed(home)
+  const group = (title, found) => found.length ? [el('h2', {}, title), el('div', { class: 'card' }, found.map(reviewRow))] : []
+  const nextText = p => p.review.next?.text || '9'
+  const due = all.filter(p => p.review.isDue)
+  return ['Review', [
+    !due.length && el('p', { class: 'empty' }, all.length ? 'Nothing to review.' : 'Projects with open actions appear here.'),
+    ...group('To Review', due),
+    ...group('Later', all.filter(p => !p.review.isDue && p.review.isScheduled).sort((a, b) => nextText(a) < nextText(b) ? -1 : 1)),
+    ...group('Not Scheduled', all.filter(p => !p.review.isScheduled)),
+  ].flat()]
+}
+
+async function changeProject(file, project, what) {
+  const done = await api('project', { file: file.file, project: project.path, ...what })
+  said(done)
+}
+
+function projectCard(file, project) {
+  const review = project.review
+  const act = run => async e => {
+    e.currentTarget.disabled = true
+    try { await run() } catch (e) { fail(e) }
+    reload()
+  }
+  // On to the next one that is due, as on the Mac.
+  const markReviewed = act(async () => {
+    await changeProject(file, project, { isReviewed: true })
+    if (place.from !== 'review') return
+    const due = reviewed(home).filter(p => p.review.isDue), at = due.findIndex(p => p.file.file === file.file && p.path === project.path), next = due[at + 1]
+    go(next ? { file: next.file.file, project: next.path, from: 'review' } : { at: 'review' })
+  })
+  return el('div', { class: 'card project' },
+    el('p', {}, [project.status, review && review.step !== project.status && review.step, review && (review.last ? 'Reviewed ' + current(review.last).label : 'Never reviewed')].filter(Boolean).map(t => el('span', { class: review?.isStuck && t === review.step ? 'stuck' : '' }, t))),
+    el('div', { class: 'row' },
+      review && chip('Mark Reviewed', undefined, markReviewed),
+      chip(project.isOnHold ? 'Make Active' : 'Put on Hold', undefined, act(() => changeProject(file, project, { isOnHold: !project.isOnHold }))),
+      chip('More…', undefined, () => projectSheet(file.file, project.path))))
+}
+
+function projectSheet(filePath, path) {
+  const file = home.files.find(f => f.file === filePath), project = file?.projects.find(p => p.path === path)
+  if (!project) return closeSheet()
+  const save = async what => {
+    try {
+      await changeProject(file, project, what)
+      home = await mac.home()
+    } catch (e) { fail(e) }
+    if ($('sheet').open) projectSheet(filePath, path)
+  }
+  const own = project.review?.every || ''
+  // A copy kept by an older version has no choices.
+  const usual = home.reviewChoices || [], rules = [...usual, ...(own && own !== 'never' && !usual.includes(own) ? [own] : [])]
+  openSheet(
+    el('div', { class: 'bar' }, el('small', {}, file.name), el('button', { onclick: closeSheet }, 'Close')),
+    el('h1', {}, project.title),
+    group(
+      dateRow('Defer', project.until && current(project.until), until => save({ until })),
+      project.review && pickRow('Review', [
+        el('option', { value: '' }, home.usualReview ? `As usual (${home.usualReview})` : 'Not scheduled'),
+        rules.map(r => el('option', { value: r }, r[0].toUpperCase() + r.slice(1))),
+        el('option', { value: 'never' }, 'Never')].flat(), own, every => save({ every }))),
+    el('p', { class: 'hint' }, 'While a project is deferred, its actions stay out of your lists.'))
+}
+
+// ---- Search ----
 
 let searchTimer
 async function searchScreen(from, isQuiet) {
@@ -412,6 +654,7 @@ function row(item, depth, where) {
     item.deferred && !isClosed && el('span', {}, 'From ' + item.deferred.label),
     item.isToday && el('span', {}, '★ Today'), item.isFlagged && el('span', { class: 'soon' }, '⚑ Flagged'),
     item.priority && el('span', {}, 'Priority ' + item.priority),
+    item.repeat && el('span', {}, '↻ ' + item.repeat),
     item.tags.map(t => el('span', {}, '@' + t.name + (t.value ? `(${t.value})` : ''))),
     item.note && el('span', {}, 'Note'), where && el('span', {}, where),
   ].flat().filter(Boolean)
@@ -434,11 +677,17 @@ const change = (item, what) => api('change', { file: item.file, line: item.line,
 function said(done) {
   isStale = true
   if (!done.change) return
-  toast(done.summary, { title: 'Undo', run: async () => {
+  const undo = { title: 'Undo', run: async () => {
     try { toast((await api('undo', { change: done.change })).summary) } catch (e) { fail(e) }
     closeSheet()
     reload()
-  } })
+  } }
+  // The last next action of its project is closed, so another could take its place.
+  const next = done.next && { title: 'Make Next', run: async () => {
+    try { said(await change(done.next, { isNext: true })) } catch (e) { fail(e) }
+    if (!$('sheet').open) reload()
+  } }
+  toast(next ? `${done.summary}. Next step: “${done.next.title}”` : done.summary, [next, undo])
 }
 
 // ---- Details ----
@@ -447,7 +696,8 @@ function openSheet(...content) {
   const sheet = $('sheet')
   // The message stays when the sheet is drawn again.
   fill(sheet, ...content, sheet.contains(toastBox) && toastBox)
-  if (!sheet.open) sheet.showModal()
+  // The sheet itself takes the focus, not its first button.
+  if (!sheet.open) { sheet.showModal(); sheet.focus() }
   sheet.scrollTop = 0
 }
 function closeSheet() { if ($('sheet').open) $('sheet').close() }
@@ -461,13 +711,72 @@ function isoDate(days) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 }
 
-function dateField(title, when, set) {
-  // A time of day stays when the day changes.
-  const time = when?.text.slice(10) || ''
-  const input = el('input', { type: 'date', 'aria-label': title + ' date', value: when?.text.slice(0, 10) || '', onchange: () => set(input.value && input.value + time) })
-  return el('fieldset', {}, el('legend', {}, title, when && el('span', { class: 'hint' + (when.isPast && title === 'Due' ? ' bad-text' : '') }, when.label)), input,
-    el('div', { class: 'row' }, chip('Today', undefined, () => set(isoDate(0) + time)), chip('Tomorrow', undefined, () => set(isoDate(1) + time)), chip('+1 week', undefined, () => set(isoDate(7) + time)), chip('None', undefined, () => set(''))))
+// ---- The rows of a sheet: a name, and its value at the other end ----
+
+const group = (...rows) => el('div', { class: 'card group' }, ...rows)
+const arrow = isDown => el('i', { class: 'arrow' + (isDown ? ' down' : '') }, '›')
+
+// A row that opens the phone's own list of choices.
+function pickRow(title, options, value, set) {
+  const shown = el('span', {}), pick = el('select', { 'aria-label': title, onchange: () => { say(); set(pick.value) } }, options)
+  const say = () => { shown.textContent = pick.selectedOptions[0]?.textContent || '' }
+  if (value !== undefined) pick.value = value
+  say()
+  return el('div', { class: 'line' }, el('b', {}, title), shown, arrow(true), pick)
 }
+
+// A row that unfolds to show what it can be set to. One is open at a time, and stays so when the sheet is drawn again.
+let openRow = null
+function foldRow(title, value, isLate, ...content) {
+  const options = el('div', { class: 'options', hidden: openRow !== title }, ...content)
+  const head = el('button', { type: 'button', class: 'line', 'aria-expanded': String(!options.hidden), onclick: () => {
+    openRow = options.hidden ? title : null
+    for (const other of $('sheet').querySelectorAll('.options')) {
+      other.hidden = other !== options || !openRow
+      other.previousElementSibling.setAttribute('aria-expanded', String(!other.hidden))
+    }
+  } }, el('b', {}, title), el('span', { class: isLate ? 'bad-text' : value ? 'set' : '' }, value || 'None'), arrow())
+  return el('div', {}, head, options)
+}
+
+function dateRow(title, when, set) {
+  // A time of day stays when the day changes.
+  const time = when?.text.slice(10) || '', day = when?.text.slice(0, 10) || ''
+  const choose = date => { openRow = null; set(date && date + time) }
+  const input = el('input', { type: 'date', 'aria-label': title + ' date', value: day, onchange: () => { if (input.value) choose(input.value) }, onclick: () => { try { input.showPicker() } catch { /* It opens by itself. */ } } })
+  const near = (name, days) => chip(name, day === isoDate(days), () => choose(isoDate(days)))
+  return foldRow(title, when && (when.label || current(when).label), title === 'Due' && when?.isPast,
+    el('div', { class: 'row' }, near('Today', 0), near('Tomorrow', 1), near('+1 week', 7)),
+    el('div', { class: 'row' }, el('label', { class: 'chip over' }, 'Choose a date', input), when && chip('Remove', undefined, () => choose(''))))
+}
+
+function repeatRow(rule, set) {
+  const ending = ' after completion', counts = Boolean(rule?.endsWith(ending)), base = counts ? rule.slice(0, -ending.length) : rule
+  const input = el('input', { value: rule || '', placeholder: 'Or type one: every 2 weeks', 'aria-label': 'Repeat', autocapitalize: 'off', enterkeyhint: 'done', onchange: () => set(input.value), onkeydown: leaveOnReturn })
+  const pick = unit => chip(unit[0].toUpperCase() + unit.slice(1), base === 'every ' + unit, () => set('every ' + unit + (counts ? ending : '')))
+  return foldRow('Repeat', rule && rule[0].toUpperCase() + rule.slice(1), false,
+    el('div', { class: 'row' }, ['day', 'week', 'month', 'year'].map(pick)),
+    input,
+    rule && el('div', { class: 'row' }, chip('Count from when it’s done', counts, () => set(counts ? base : rule + ending)), chip('Remove', undefined, () => { openRow = null; set('') })))
+}
+
+const leaveOnReturn = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur() } }
+
+function tagRow(tags, save) {
+  const input = el('input', { id: 'tag', placeholder: 'Add a tag', 'aria-label': 'Add a tag', autocapitalize: 'off', autocorrect: 'off', enterkeyhint: 'done', onkeydown: leaveOnReturn, onchange: () => { if (input.value.trim()) save({ addTag: input.value }) } })
+  return el('div', { class: 'tags' }, tags.map(t => el('button', { type: 'button', class: 'tag', 'aria-label': 'Remove ' + t.name, onclick: () => save({ removeTag: t.name }) }, '@' + t.name + (t.value ? `(${t.value})` : ''), el('span', {}, '×'))), input)
+}
+
+// As tall as what is written in it.
+function growing(props) {
+  const fit = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px' }
+  const box = el('textarea', { rows: 1, ...props, oninput: fit })
+  requestAnimationFrame(fit)
+  return box
+}
+
+const marksRow = (item, set) => el('div', { class: 'row marks-row' }, [['isToday', '★', 'Today'], ['isFlagged', '⚑', 'Flagged'], ['isNext', '→', 'Next']].filter(([name]) => name in item)
+  .map(([name, sign, title]) => el('button', { type: 'button', class: 'chip ' + name, 'aria-pressed': String(Boolean(item[name])), onclick: () => set({ [name]: !item[name] }) }, el('i', { 'aria-hidden': 'true' }, sign), title)))
 
 // Adding to a file without an Inbox creates one; moving to it doesn't.
 function projectChoices(file, chosen, isNew) {
@@ -490,11 +799,12 @@ async function details(first) {
       if (!done.item) { closeSheet(); return }
       item = done.item
       if (what.subtask) $('sheet').querySelector('#sub').value = ''
+      if (what.addTag) $('sheet').querySelector('#tag').value = ''
     } catch (e) {
       fail(new Problem('Not saved. ' + e.message))
       if (e.status === 409) { closeSheet(); return }
       // What was typed stays, to try again. A choice goes back to what it is.
-      if (what.title ?? what.note ?? what.subtask) return
+      if (what.title ?? what.note ?? what.subtask ?? what.repeat ?? what.addTag) return
     }
     if (!$('sheet').open) reload()
     else if (!(document.activeElement?.matches('#sheet textarea, #sheet input:not([type=date])'))) draw()
@@ -504,23 +814,27 @@ async function details(first) {
     const top = $('sheet').open ? $('sheet').scrollTop : 0
     const isTask = item.type === 'task'
     const file = home.files.find(f => f.file === item.file)
-    const title = el('textarea', { rows: 2, value: item.title, enterkeyhint: 'done', onchange: () => title.value.trim() ? save({ title: title.value }) : (title.value = item.title),
-      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); title.blur() } } })
-    const note = el('textarea', { rows: 4, value: item.note, onchange: () => save({ note: note.value }) })
+    const isClosed = item.state === 'done' || item.state === 'cancelled'
+    const title = growing({ class: 'name', 'aria-label': 'Title', value: item.title, enterkeyhint: 'done', onkeydown: leaveOnReturn, onchange: () => title.value.trim() ? save({ title: title.value }) : (title.value = item.title) })
+    const note = growing({ class: 'about', 'aria-label': 'Note', placeholder: 'Add a note', value: item.note, onchange: () => save({ note: note.value }) })
     const sub = el('input', { id: 'sub', placeholder: 'Add a subtask', 'aria-label': 'Add a subtask', enterkeyhint: 'done', onchange: () => { if (sub.value.trim()) save({ subtask: sub.value }) } })
-    const pick = (name, choices, now) => { const s = el('select', { onchange: () => save({ [name]: s.value }) }, choices); if (now !== undefined) s.value = now; return s }
     openSheet(
-      el('div', { class: 'bar' }, el('small', {}, file?.name || ''), el('button', { onclick: closeSheet }, 'Done')),
-      field('Title', title),
-      isTask && field('Status', pick('state', Object.entries(stateNames).map(([value, name]) => el('option', { value }, name)), item.state)),
-      isTask && el('div', { class: 'row' }, chip('Today', item.isToday, () => save({ isToday: !item.isToday })), chip('Flagged', item.isFlagged, () => save({ isFlagged: !item.isFlagged })), chip('Next', item.isNext, () => save({ isNext: !item.isNext }))),
-      isTask && dateField('Due', item.due, due => save({ due })),
-      isTask && dateField('Defer', item.deferred, date => save({ defer: date })),
-      isTask && field('Priority', pick('priority', ['', '5', '4', '3', '2', '1'].map(p => el('option', { value: p }, p === '' ? 'None' : p === '5' ? '5 (highest)' : p)), item.priority || '')),
-      isTask && field('Project', pick('project', projectChoices(file, item.project))),
-      field('Note', note),
-      isTask && field('Subtasks', sub),
-      item.tags.length ? el('p', { class: 'hint' }, item.tags.map(t => '@' + t.name + (t.value ? `(${t.value})` : '')).join('  ')) : '')
+      el('div', { class: 'bar' }, el('small', {}, file?.name || ''), el('button', { onclick: closeSheet }, 'Close')),
+      el('div', { class: 'card about-it ' + item.state + (item.due?.isPast && !isClosed ? ' late' : item.isFlagged && !isClosed ? ' soon' : '') },
+        isTask && el('button', { class: 'check', 'aria-label': isClosed ? 'Reopen' : 'Finish', onclick: () => save({ state: isClosed ? 'open' : 'done' }) }, el('i', {}, signs[item.state] || '')),
+        el('div', {}, title, note)),
+      isTask && el('div', { class: 'row steps' }, (isClosed ? [['↺', 'Reopen', 'open']] : [item.state === 'started' ? ['❙❙', 'Pause', 'open'] : ['▶\uFE0E', 'Start', 'started'], ['✓', 'Finish', 'done']])
+        .map(([sign, name, state]) => el('button', { type: 'button', class: 'chip ' + state, onclick: () => save({ state }) }, el('i', { 'aria-hidden': 'true' }, sign), name))),
+      isTask && marksRow(item, save),
+      isTask && group(
+        dateRow('Due', current(item.due), due => save({ due })),
+        dateRow('Defer', current(item.deferred), date => save({ defer: date })),
+        repeatRow(item.repeat, rule => save({ repeat: rule }))),
+      isTask && group(
+        pickRow('Status', Object.entries(stateNames).map(([value, name]) => el('option', { value }, name)), item.state, state => save({ state })),
+        pickRow('Project', projectChoices(file, item.project), undefined, project => save({ project })),
+        pickRow('Priority', ['', '5', '4', '3', '2', '1'].map(p => el('option', { value: p }, p === '' ? 'None' : p === '5' ? '5 (highest)' : p)), item.priority || '', priority => save({ priority }))),
+      group(tagRow(item.tags, save), isTask && sub))
     $('sheet').scrollTop = top
   }
   draw()
@@ -528,28 +842,29 @@ async function details(first) {
 
 // ---- Adding ----
 
-// With an entry, changes one that is waiting to be sent.
-async function addScreen(entry) {
+// With an entry, changes one that is waiting to be sent. With a day, the action is due then.
+async function addScreen(entry, day) {
   // Fresh, so that new projects are there; the last known ones will do.
   try { if (isReached || !home) home = await api('home', undefined, 4) } catch (e) { drawNote(); try { await needHome() } catch { return fail(e) } }
   if (!home.files.length) return toast('na doesn’t know any todo files yet.', null, true)
   const last = home.files.find(f => f.file === (entry?.file || place.file || store.get('file'))) || home.files[0]
-  let due = entry?.due || '', isToday = entry?.isToday || false, isFlagged = entry?.isFlagged || false
-  const text = el('textarea', { rows: 3, placeholder: 'What needs doing? Tags work too.', 'aria-label': 'New action', value: entry?.text })
-  const file = el('select', { onchange: () => fill(project, ...projectChoices(home.files.find(f => f.file === file.value), undefined, true)) }, home.files.map(f => el('option', { value: f.file, selected: f === last }, f.name)))
-  const known = path => last.projects.find(p => p.path === path)?.path
-  const project = el('select', {}, projectChoices(last, entry ? known(entry.project) : place.file ? place.project : last.file === store.get('file') ? known(store.get('project')) : undefined, true))
-  const date = el('div'), marks = el('div', { class: 'row' }), wrong = el('p', { class: 'bad-text', role: 'alert' }, entry?.problem || '')
-  const draw = () => {
-    fill(date, dateField('Due', due ? { text: due, label: '' } : null, d => { due = d; draw() }))
-    fill(marks, chip('Today', isToday, () => { isToday = !isToday; draw() }), chip('Flagged', isFlagged, () => { isFlagged = !isFlagged; draw() }))
-  }
+  let due = entry?.due || day || '', isToday = entry?.isToday || false, isFlagged = entry?.isFlagged || false
+  const text = growing({ class: 'name', placeholder: 'What needs doing? Tags work too.', 'aria-label': 'New action', value: entry?.text })
+  const known = (file, path) => file.projects.find(p => p.path === path)?.path
+  let file = last, project = (entry ? known(last, entry.project) : place.file ? place.project : last.file === store.get('file') ? known(last, store.get('project')) : undefined) || 'Inbox'
+  const rows = el('div'), wrong = el('p', { class: 'bad-text', role: 'alert' }, entry?.problem || '')
+  const draw = () => fill(rows,
+    marksRow({ isToday, isFlagged }, what => { ({ isToday = isToday, isFlagged = isFlagged } = what); draw() }),
+    group(
+      dateRow('Due', due ? current({ text: due }) : null, d => { due = d; draw() }),
+      pickRow('Todo file', home.files.map(f => el('option', { value: f.file }, f.name)), file.file, path => { file = home.files.find(f => f.file === path); project = known(file, project) || 'Inbox'; draw() }),
+      pickRow('Project', projectChoices(file, project, true), undefined, path => { project = path })))
   const button = el('button', { class: 'main', onclick: async () => {
     if (!text.value.trim()) return text.focus()
     button.disabled = true
-    const added = { id: newID(), file: file.value, fileName: home.files.find(f => f.file === file.value)?.name, text: text.value, project: project.value === 'Inbox' ? '' : project.value, due, isToday, isFlagged }
-    store.set('file', file.value)
-    store.set('project', project.value)
+    const added = { id: newID(), file: file.file, fileName: file.name, text: text.value, project: project === 'Inbox' ? '' : project, due, isToday, isFlagged }
+    store.set('file', file.file)
+    store.set('project', project)
     // Kept before it is sent, in case the app is closed or the connection drops on the way.
     const isKept = setOutbox([...outbox().filter(e => e.id !== entry?.id), added])
     try {
@@ -573,7 +888,7 @@ async function addScreen(entry) {
   } }, entry ? 'Save' : 'Add')
   draw()
   openSheet(el('div', { class: 'bar' }, el('button', { onclick: closeSheet }, 'Cancel'), el('b', {}, entry ? 'Waiting to Be Sent' : 'New Action'), el('span', {}, '')),
-    text, marks, field('Todo file', file), field('Project', project), date, wrong, button)
+    el('div', { class: 'card about-it' }, el('div', {}, text)), rows, wrong, button)
   text.focus()
 }
 
@@ -627,10 +942,11 @@ $('note').addEventListener('click', () => outbox().length ? go({ at: 'waiting' }
 $('back').addEventListener('click', () => {
   // Up to what it is in, which is where it was opened from unless the app started here.
   const isInMore = place.view && home?.views.some(v => v.id === place.view && !v.isShown)
-  go(place.project && place.file ? { file: place.file } : isInMore ? { at: 'more' } : {})
+  go(place.from === 'review' ? { at: 'review' } : place.project && place.file ? { file: place.file } : isInMore ? { at: 'more' } : { at: 'lists' })
 })
 $('sheet').addEventListener('close', () => {
   document.body.append(toastBox)
+  openRow = null
   if (isOutdated) return location.reload()
   reload()
 })

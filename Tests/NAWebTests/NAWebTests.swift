@@ -105,6 +105,36 @@ final class MessageTests: XCTestCase {
         XCTAssertThrowsError(try change("{\(paint),\"project\":\"Project Reviews\"}"))
     }
 
+    func testRepeatsAndTags() throws {
+        XCTAssertTrue(try change("{\(paint),\"repeat\":\" every  2 weeks\"}").contains("@color(red) @repeat(every 2 weeks)\n"))
+        XCTAssertThrowsError(try change("{\(paint),\"repeat\":\"now and then\"}"))
+        let repeating = "- a @repeat(every week)\n", a = #""file":"f","line":0,"text":"- a @repeat(every week)""#
+        XCTAssertEqual(try change("{\(a),\"repeat\":\"\"}", in: repeating), "- a\n")
+        let item = WebItem(Outline(repeating).items[0], in: Outline(repeating), file: "f", now: now)
+        XCTAssertEqual(item.repeat, "every week")
+        XCTAssertEqual(item.tags, [])
+        XCTAssertTrue(try change("{\(paint),\"addTag\":\"@cost(20)\"}").contains("@color(red) @cost(20)\n"))
+        XCTAssertTrue(try change("{\(paint),\"addTag\":\"due(tomorrow +1 day)\"}").contains("@due(2026-12-25)"))
+        // Naming a tag that is there leaves its value.
+        XCTAssertEqual(try change("{\(paint),\"addTag\":\"color\"}"), text)
+        XCTAssertFalse(try change("{\(paint),\"removeTag\":\"color\"}").contains("@color"))
+        XCTAssertThrowsError(try change("{\(paint),\"addTag\":\"two words\"}"))
+    }
+
+    func testProjects() throws {
+        func project(_ json: String) throws -> String {
+            try JSONDecoder().decode(WebProjectChange.self, from: Data("{\"file\":\"f\",\"project\":\"Home:Garden\",\(json)}".utf8)).edit(in: Outline(text), now: now).apply(to: text, now: now)
+        }
+        XCTAssertTrue(try project(#""isReviewed":true"#).contains(#/Home:Garden .*@reviewed\(2026-12-23\)/#))
+        XCTAssertTrue(try project(#""every":"every 2 weeks""#).contains(#/Home:Garden .*@review\(every 2 weeks\)/#))
+        XCTAssertFalse(try project(#""isOnHold":false"#).contains("@onhold"))
+        XCTAssertTrue(try project(#""until":"2027-03-01""#).contains("Home:Garden @onhold @deferuntil(2027-03-01)"))
+        XCTAssertThrowsError(try project(#""every":"sometimes""#))
+        XCTAssertThrowsError(try project(#""until":"whenever""#))
+        XCTAssertThrowsError(try project(#""isOnHold":true,"until":"""#))
+        XCTAssertThrowsError(try project(#""other":1"#))
+    }
+
     func testFindsTheItemOrRefuses() throws {
         // Moved down by a line.
         XCTAssertTrue(try change("{\(paint),\"isFlagged\":true}", in: "New:\n" + text).contains("@color(red) @flagged"))

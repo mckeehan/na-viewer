@@ -1,5 +1,20 @@
 import Foundation
 
+extension Outline {
+    /// Whether an item is still to be dealt with: neither it nor anything around it is closed or archived.
+    public func isLive(_ id: Int) -> Bool {
+        ([id] + ancestors(of: id)).allSatisfy {
+            let item = items[$0]
+            return item.state != .done && item.state != .cancelled && !(item.type == .project && item.title == "Archive")
+        }
+    }
+
+    /// What can have a day of its own: live items with a date or `@today`, unless a project on hold keeps them waiting.
+    var dated: [Item] {
+        items.filter { $0.type != .note && ($0.due != nil || deferral(of: $0.id) != nil || $0.isToday) && isLive($0.id) && holder(of: $0.id) == nil }
+    }
+}
+
 /// Something in the todo files that belongs to one day.
 public struct AgendaEntry: Equatable {
     public enum Reason: Int { case overdue, due, today, available }

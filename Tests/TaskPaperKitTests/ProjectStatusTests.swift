@@ -22,10 +22,10 @@ final class ProjectStatusTests: XCTestCase {
         XCTAssertFalse(Outline(text).tagCounts.contains { ["onhold", "deferuntil"].contains($0.name) })
     }
 
-    func testReviewsForecastAndReminders() {
+    func testReviewsAgendaAndReminders() {
         let outline = Outline(text)
         XCTAssertEqual(outline.reviews(every: "every week", now: now).map(\.step), [.ready(1), .onHold, .later(DateParser().parse("2027-01-05")!), .ready(1)])
-        let days = ForecastDay.days([outline], count: 20, now: now).days.map { $0.entries.map { "\($0.reason) \(outline.items[$0.item].words)" } }
+        let days = (0..<20).map { AgendaEntry.entries([outline], on: Calendar.current.date(byAdding: .day, value: $0, to: now)!, now: now).map { "\($0.reason) \(outline.items[$0.item].words)" } }
         XCTAssertEqual(days.filter { !$0.isEmpty }, [["due c"], ["available Shed"]])
         XCTAssertEqual(Reminder.all([(URL(filePath: "/a"), outline)], dayTime: 0).flatMap(\.entries).map(\.words), ["c"])
     }

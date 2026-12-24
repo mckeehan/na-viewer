@@ -60,16 +60,13 @@ public struct MarkdownList {
         var order: [String] = [], groups: [String: [Item]] = [:]
         for file in files {
             for item in file.found.map({ file.outline.items[$0] }) {
-                let tag = Self.context(item)
+                let tag = item.context ?? ""
                 if groups[tag] == nil { order.append(tag) }
                 groups[tag, default: []].append(item)
             }
         }
         let parts = (order.filter { !$0.isEmpty } + order.filter(\.isEmpty)).map { tag -> String in
-            let items = groups[tag]!.sorted { a, b in
-                let (x, y) = (a.due?.date ?? .distantFuture, b.due?.date ?? .distantFuture)
-                return x == y ? a.words.localizedStandardCompare(b.words) == .orderedAscending : x < y
-            }
+            let items = groups[tag]!.sorted(by: Item.byDue)
             let name = tag.isEmpty ? "Other" : tag.prefix(1).uppercased() + tag.dropFirst()
             let lines = items.map { item -> String in
                 let due = item.due.map { " due:" + TagDate($0.date, hasTime: false).text } ?? ""
@@ -85,11 +82,6 @@ public struct MarkdownList {
         // na starts a file with a project named after it.
         if names.first == file.name { names.removeFirst() }
         return names == ["Inbox"] ? "" : names.joined(separator: " › ")
-    }
-
-    private static func context(_ item: Item) -> String {
-        let marks: Set = ["na", "flagged", "today", "started", "doing", "done", "waiting", "hold", "blocked", "maybe", "someday", "cancelled", "canceled"]
-        return item.tags.first { $0.value == nil && !marks.contains($0.name) }?.name ?? ""
     }
 
     private func lines(_ ids: [Int], in file: File) -> String {

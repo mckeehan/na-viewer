@@ -67,13 +67,23 @@ final class Calendars {
 
     private func load() {
         guard let store, let span else { return }
+        (events, all) = read(store, span)
+    }
+
+    /// The events of a span of days, for a device that asks. Nil when they are turned off or can't be read. Never asks for permission.
+    func events(in span: DateInterval) -> [CalendarEvent]? {
+        guard UserDefaults.standard.bool(forKey: Self.setting), EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
+        return read(store ?? EKEventStore(), span).events
+    }
+
+    private func read(_ store: EKEventStore, _ span: DateInterval) -> (events: [CalendarEvent], all: [(id: String, title: String, account: String, color: Color)]) {
         let calendars = store.calendars(for: .event)
-        all = calendars.map { ($0.calendarIdentifier, $0.title, $0.source?.title ?? "", Color(nsColor: $0.color)) }
+        let all: [(id: String, title: String, account: String, color: Color)] = calendars.map { ($0.calendarIdentifier, $0.title, $0.source?.title ?? "", Color(nsColor: $0.color)) }
             .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
         let shown = calendars.filter { !hidden.contains($0.calendarIdentifier) }
         // An empty list would mean every calendar.
-        guard !shown.isEmpty else { return events = [] }
-        events = store.events(matching: store.predicateForEvents(withStart: span.start, end: span.end, calendars: shown))
+        guard !shown.isEmpty else { return ([], all) }
+        let events = store.events(matching: store.predicateForEvents(withStart: span.start, end: span.end, calendars: shown))
             .filter { event in event.status != .canceled && event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } != true }
             .map { event in
                 CalendarEvent(id: "\(event.eventIdentifier ?? event.calendarItemIdentifier) \(event.startDate.timeIntervalSince1970)", title: event.title ?? "Untitled",
@@ -81,6 +91,7 @@ final class Calendars {
                               details: [event.calendar.title, event.location].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             }
             .sorted { ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title) }
+        return (events, all)
     }
 
     static func openSystemSettings() {

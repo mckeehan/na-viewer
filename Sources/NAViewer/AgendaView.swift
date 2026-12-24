@@ -19,7 +19,8 @@ struct AgendaView: View {
     @AppStorage("agendaFoldedDoing") private var foldsDoing = false
     @AppStorage("agendaFoldedTasks") private var foldsTasks = false
     /// The search whose results are listed at the bottom.
-    @AppStorage("agendaSearch") private var chosenSearch = ""
+    @AppStorage(AgendaLine.searchSetting) private var chosenSearch = ""
+    @AppStorage("agendaGroup") private var grouping = TaskGroup.Kind.file
     @AppStorage("fontSize") private var chosenSize = 14.0
     @Environment(\.theme) private var theme
     @State private var choosingDay = false
@@ -37,37 +38,20 @@ struct AgendaView: View {
         return DateInterval(start: calendar.date(byAdding: .day, value: -1, to: day) ?? day, end: calendar.date(byAdding: .day, value: 2, to: day) ?? day)
     }
 
-    /// One line of the agenda.
-    private enum Line: Identifiable {
-        case event(CalendarEvent, time: Date?)
-        case entry(AgendaEntry)
-
-        var id: String {
-            switch self {
-            case .event(let event, _): "event \(event.id)"
-            case .entry(let entry): "item \(entry.file) \(entry.item)"
-            }
-        }
-        var time: Date? {
-            switch self {
-            case .event(_, let time): time
-            case .entry(let entry): entry.time
-            }
-        }
-    }
-
     var body: some View {
         let files = library.files
         let day = day
-        let lines = lines(files, day)
+        let lines = AgendaLine.lines(files.map(\.outline), calendars.events, on: day, now: library.now)
         let rows = sidebar.rows(library.savedSearches).filter { $0.problem == nil }
-        let chosen = rows.first { $0.id == chosenSearch } ?? rows.first { $0.id == "na:available" } ?? rows.first { $0.defaultTitle == "Next Actions" } ?? rows.first
+        let chosen = AgendaLine.search(rows, chosenSearch)
         let tasks = chosen.map { tasks($0.view, files) } ?? []
+        let columns = [Self.untimed: lines.filter { $0.time == nil }, Self.timed: lines.filter { $0.time != nil }]
         let selected = library.found(selection)
-        let listed = lines.compactMap { line -> (file: TodoFile, item: Item)? in
+        // Only what can be seen, for selecting a range.
+        let listed = [Self.untimed, Self.timed].filter { !isFolded($0) }.flatMap { columns[$0] ?? [] }.compactMap { line -> (file: TodoFile, item: Item)? in
             guard case .entry(let entry) = line else { return nil }
             return (files[entry.file], files[entry.file].outline.items[entry.item])
-        } + tasks.flatMap { found in found.items.map { (found.file, $0) } }
+        } + tasks.filter { !isFolded($0.id) }.flatMap { group in group.entries.map { (files[$0.file], $0.item) } }
         VStack(spacing: 0) {
             dayBar
             Divider()
@@ -84,7 +68,13 @@ struct AgendaView: View {
                     if usesDoing {
                         DoingDay(day: day, today: today, minute: library.now, isBusy: library.isBusy, fontSize: fontSize, isFolded: $foldsDoing)
                     }
-                    AgendaCard(title: "Tasks", icon: "checklist", fontSize: fontSize, count: tasks.reduce(0) { $0 + $1.items.count }, isFolded: $foldsTasks) {
+                    AgendaCard(title: "Tasks", icon: "checklist", fontSize: fontSize, count: tasks.reduce(0) { $0 + $1.entries.count }, isFolded: $foldsTasks) {
+                        Picker("Group By", selection: $grouping) {
+                            ForEach(TaskGroup.Kind.allCases, id: \.self) { Text("By " + $0.rawValue.capitalized).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .help("What the tasks are grouped by. A context is the first tag that says where or how, such as @phone.")
                         Picker("Search", selection: Binding(get: { chosen?.id ?? "" }, set: { chosenSearch = $0 })) {
                             ForEach(rows) { Label($0.view.title, systemImage: $0.view.icon).tag($0.id) }
                         }
@@ -93,13 +83,14 @@ struct AgendaView: View {
                         .help("The search whose results are listed here")
                     } content: {
                         if tasks.isEmpty { empty(chosen?.view.emptyTitle ?? "No Searches") }
-                        ForEach(tasks, id: \.file.url) { found in
-                            if files.count > 1 {
-                                Text(found.file.name).font(.system(size: fontSize * 0.85, weight: .semibold)).foregroundStyle(.secondary)
-                                    .padding(.leading, 12).padding(.top, 8).accessibilityAddTraits(.isHeader)
-                            }
-                            ForEach(found.items) { item in
-                                row(item, found.file, listed, selected, place: found.file.outline.project(containing: item.id)?.title)
+                        ForEach(tasks) { group in
+                            // One file needs no heading.
+                            if grouping != .file || files.count > 1 { header(group.id, group.title, group.detail, count: group.entries.count) }
+                            if !isFolded(group.id) || (grouping == .file && files.count == 1) {
+                                ForEach(group.entries) { entry in
+                                    let file = files[entry.file]
+                                    row(entry.item, file, listed, selected, place: grouping == .project ? nil : place(entry.item, file))
+                                }
                             }
                         }
                     }
@@ -189,29 +180,9 @@ struct AgendaView: View {
 
     // MARK: Agenda
 
-    private func lines(_ files: [TodoFile], _ day: Date) -> [Line] {
-        let entries = AgendaEntry.entries(files.map(\.outline), on: day, now: library.now)
-        let events = calendars.events.filter { $0.falls(on: day) }.map { event -> Line in
-            // One that began on an earlier day has no time of its own on this one, unless it ends on it.
-            let next = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day
-            return .event(event, time: event.isAllDay || (event.start < day && event.end >= next) ? nil : max(event.start, day))
-        }
-        // Past due first, then the day's events, then its items.
-        let whole = entries.filter { $0.time == nil }
-        let timed = (events.filter { $0.time != nil } + entries.filter { $0.time != nil }.map(Line.entry)).enumerated()
-            .sorted { ($0.element.time ?? day, $0.offset) < ($1.element.time ?? day, $1.offset) }.map(\.element)
-        return whole.filter { $0.reason == .overdue }.map(Line.entry) + events.filter { $0.time == nil } + whole.filter { $0.reason != .overdue }.map(Line.entry) + timed
-    }
-
     /// What the folded agenda shows: the next thing to start or fall due, or on another day the first.
-    private func next(_ lines: [Line], _ files: [TodoFile]) -> Text? {
-        let timed = lines.filter { line in
-            switch line {
-            case .event(let event, let time): time != nil && event.start >= day
-            // Coming off deferral isn't something to be ready for.
-            case .entry(let entry): entry.time != nil && entry.reason != .available
-            }
-        }
+    private func next(_ lines: [AgendaLine], _ files: [TodoFile]) -> Text? {
+        let timed = lines.filter { $0.isAhead(on: day) }
         guard let next = timed.first(where: { day != today || $0.time ?? day > library.now }), let time = next.time else {
             return timed.isEmpty ? nil : Text("Nothing more today").foregroundStyle(.secondary)
         }
@@ -222,25 +193,24 @@ struct AgendaView: View {
         return Text(time.formatted(date: .omitted, time: .shortened) + "  ").foregroundStyle(.secondary) + title
     }
 
-    @ViewBuilder private func agenda(_ lines: [Line], _ files: [TodoFile], _ listed: [(file: TodoFile, item: Item)], _ selected: [(file: TodoFile, items: [Item])]) -> some View {
+    @ViewBuilder private func agenda(_ lines: [AgendaLine], _ files: [TodoFile], _ listed: [(file: TodoFile, item: Item)], _ selected: [(file: TodoFile, items: [Item])]) -> some View {
         let whole = lines.filter { $0.time == nil }, timed = lines.filter { $0.time != nil }
         let isWide = width > 620 * max(1, fontSize / 14)
         let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
         layout {
-            column("All Day + No Time", whole, files, listed, selected)
+            column(Self.untimed, whole, files, listed, selected)
             if isWide { Divider() }
-            column("Timed", timed, files, listed, selected)
+            column(Self.timed, timed, files, listed, selected)
         }
         // The line between the columns would otherwise take all the height it is offered.
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func column(_ title: String, _ lines: [Line], _ files: [TodoFile], _ listed: [(file: TodoFile, item: Item)], _ selected: [(file: TodoFile, items: [Item])]) -> some View {
+    private func column(_ title: String, _ lines: [AgendaLine], _ files: [TodoFile], _ listed: [(file: TodoFile, item: Item)], _ selected: [(file: TodoFile, items: [Item])]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: fontSize * 0.85, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 12).padding(.bottom, 4)
-                .accessibilityAddTraits(.isHeader)
-            if lines.isEmpty { empty("Nothing") }
-            ForEach(lines) { line in
+            header(title, title, nil, count: lines.count)
+            if lines.isEmpty, !isFolded(title) { empty("Nothing") }
+            ForEach(isFolded(title) ? [] : lines) { line in
                 switch line {
                 case .event(let event, let time): eventRow(event, isTimed: time != nil)
                 case .entry(let entry):
@@ -252,6 +222,35 @@ struct AgendaView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+    private static let untimed = "All Day + No Time", timed = "Timed"
+
+    private func foldKey(_ id: String) -> String { "agenda\n" + id }
+    private func isFolded(_ id: String) -> Bool { library.collapsed.contains(foldKey(id)) }
+
+    /// A heading that folds up what is under it.
+    private func header(_ id: String, _ title: String, _ detail: String?, count: Int) -> some View {
+        let isFolded = isFolded(id)
+        return Button { if library.collapsed.remove(foldKey(id)) == nil { library.collapsed.insert(foldKey(id)) } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.system(size: fontSize * 0.65, weight: .semibold)).rotationEffect(.degrees(isFolded ? 0 : 90)).frame(width: 12)
+                Text(title).fontWeight(.semibold)
+                if let detail { Text(detail).opacity(0.8) }
+                if isFolded { HiddenCount(count: count) }
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: fontSize * 0.85))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.leading, 10).padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+        .accessibilityAddTraits(.isHeader)
+        .help(isFolded ? "Show \(title)" : "Hide \(title)")
+    }
+
     private func empty(_ text: String) -> some View { Text(text).font(.system(size: fontSize)).foregroundStyle(.tertiary).padding(.leading, 12).padding(.vertical, 6) }
 
     private func eventRow(_ event: CalendarEvent, isTimed: Bool) -> some View {
@@ -259,7 +258,7 @@ struct AgendaView: View {
             Image(systemName: isTimed ? "clock" : "calendar").font(.system(size: fontSize + 1)).foregroundStyle(.secondary).frame(width: max(24, fontSize * 1.7)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).foregroundStyle(EventColor(color: event.color)).fixedSize(horizontal: false, vertical: true)
-                (Text(isTimed ? time(event) + " · " : "").foregroundStyle(.secondary) + Text(event.calendar).foregroundStyle(EventColor(color: event.color)))
+                (Text(isTimed ? event.times(on: day) + " · " : "").foregroundStyle(.secondary) + Text(event.calendar).foregroundStyle(EventColor(color: event.color)))
                     .font(.system(size: fontSize * 0.85)).lineLimit(1)
             }
         }
@@ -268,14 +267,6 @@ struct AgendaView: View {
         .padding(.vertical, 6)
         .help(event.details)
         .accessibilityElement(children: .combine)
-    }
-
-    private func time(_ event: CalendarEvent) -> String {
-        func text(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
-        let next = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day
-        if event.start < day { return "Until \(text(event.end))" }
-        if event.end > next { return "From \(text(event.start))" }
-        return event.start == event.end ? text(event.start) : "\(text(event.start)) – \(text(event.end))"
     }
 
     /// When it is due, or why else it is listed, then its project and file.
@@ -311,13 +302,20 @@ struct AgendaView: View {
 
     // MARK: Items
 
-    /// What a search finds, by file.
-    private func tasks(_ view: ActionView, _ files: [TodoFile]) -> [(file: TodoFile, items: [Item])] {
+    /// What a search finds, under the headings chosen.
+    private func tasks(_ view: ActionView, _ files: [TodoFile]) -> [TaskGroup] {
         guard let query = try? Query(view.fullQuery) else { return [] }
-        return files.compactMap { file in
-            let items = file.outline.listed(query.evaluate(file.outline, now: library.now)).sorted().map { file.outline.items[$0] }.filter { $0.type == .task }
-            return items.isEmpty ? nil : (file, items)
-        }
+        return TaskGroup.groups(files.map { file in
+            let found = file.outline.listed(query.evaluate(file.outline, now: library.now)).sorted().map { file.outline.items[$0] }.filter { $0.type == .task }
+            return (file.url.path, file.name, file.outline, found)
+        }, by: grouping)
+    }
+
+    /// Its project, and its file where the heading doesn't say so.
+    private func place(_ item: Item, _ file: TodoFile) -> String? {
+        let project = file.outline.project(containing: item.id)?.title
+        guard grouping == .context, library.files.count > 1, file.name != project else { return project }
+        return [project, file.name].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func row(_ item: Item, _ file: TodoFile, _ listed: [(file: TodoFile, item: Item)], _ selected: [(file: TodoFile, items: [Item])],

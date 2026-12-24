@@ -9,16 +9,17 @@ struct NAViewerApp: App {
     @State private var server: WebServer
     @State private var capture: Capture
     @State private var reminders = Reminders()
-    @State private var calendars = Calendars()
+    @State private var calendars: Calendars
     @AppStorage("fontSize") private var fontSize = 14.0
 
     init() {
-        let library = Library(), sidebar = SidebarStore()
+        let library = Library(), sidebar = SidebarStore(), calendars = Calendars()
         _library = State(initialValue: library)
         _sidebar = State(initialValue: sidebar)
+        _calendars = State(initialValue: calendars)
         _capture = State(initialValue: Capture(library: library))
         // Not in a view, so that it runs without a window.
-        _server = State(initialValue: WebServer(library: library, sidebar: sidebar))
+        _server = State(initialValue: WebServer(library: library, sidebar: sidebar, calendars: calendars))
     }
 
     final class Delegate: NSObject, NSApplicationDelegate {
