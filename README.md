@@ -17,6 +17,7 @@ The build is signed with your Apple Development certificate if you have one, so 
 - Tags lists every tag across the files and counts unfinished items; Include finished adds done and cancelled ones.
 - Forecast lists the next 28 days, after anything past due: items due that day, those tagged `@today`, items whose `@defer` date arrives, and, once turned on, events from the Mac's calendars. Choosing a day on the left scrolls to it; its badge counts what is due. Finished, cancelled and archived items are left out.
 - A web app for phones, off until you turn it on in Settings > Phone, shows the same lists, files and projects, Today, Forecast and search, and adds, finishes and edits actions. See [Phone](#phone).
+- Quick capture: choose a shortcut in Settings > Capture, and it opens a small window over any app to add an action. Return adds it, Escape closes the window and keeps what you typed. Settings also picks the file whose Inbox captured actions go to. With a shortcut set, closing the main window doesn't quit the app. An iPhone Shortcut can add actions too; see [Phone](#phone).
 - Reminders, when turned on in Settings, are Mac notifications for unfinished items as their `@due` date arrives: at its time, or at an hour you choose for items due on a day. Items due at the same moment share one. Clicking it opens Today, and the item's details. The next 60 are handed to macOS, which shows them even while the app is closed; changes made to the files meanwhile are picked up the next time it is open.
 - Review lists the projects that have open actions directly in them, each due for a look every week unless you choose otherwise, for all in Settings or for one in Review or its details. Each says how many next actions it has; one with things to do but nothing tagged `@na` is flagged (in files that never use `@na`, whatever can be done now counts). Mark Reviewed (⌘R) records today and moves on. Archive and finished projects are left out.
 - Review dates are kept in the todo file, in a `Project Reviews:` section with one line per project, such as `Home:Garden @review(every 2 weeks) @reviewed(2026-12-23)`. They aren't tags on the project itself because na doesn't recognize a project whose line has tags. Renaming a project here keeps its dates; renaming it elsewhere makes it due again.
@@ -78,6 +79,7 @@ Turn on **Let paired devices use NA Viewer** in Settings > Phone. The page is th
 - An item that changed on the Mac since the phone loaded it isn't overwritten; the phone says so and shows it as it is now.
 - Lists that aren't in the Mac's left panel are under More. Without a connection, the phone shows the lists as they last were, and keeps what you add until the app is open and the Mac answers. Changing or finishing an item needs the Mac. Opening the app itself offline needs an `https` address.
 - That copy stays on the phone, unencrypted by NA Viewer. Removing the device erases it the next time the phone reaches the Mac.
+- More > Set Up an iPhone Shortcut, in the phone app, gives the steps for a Shortcut that adds what you type or say, without opening the app. It uses a key that can only add actions. Making another, or removing the phone, ends it. The Shortcut needs the Mac; it doesn't keep actions for later.
 
 ### API
 
@@ -91,5 +93,7 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 | `GET /api/forecast` | What is past due, and the next 28 days. |
 | `GET /api/everything` | All of the above at once, for a copy to use offline. |
 | `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`, and an `id` of your own: sending the same one again adds nothing. |
+| `POST /api/capture` | The same, with only `text` needed; without `file` it goes where Settings > Capture says. Answers in plain words, also when something is wrong. The only request a Shortcut's key can make. |
+| `POST /api/shortcut` | `{}` gives a `{key}` for a Shortcut, and the `file` it adds to. |
 | `POST /api/change` | `{file, line, text}` as the item was given, and one of `title`, `note`, `state`, `due`, `defer`, `priority`, `isFlagged`, `isToday`, `isNext`, `project`, `subtask`. |
 | `POST /api/undo` | `{change}`, the id an addition or change gave, while it is the latest. |

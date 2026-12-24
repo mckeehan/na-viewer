@@ -69,6 +69,11 @@ public struct HTTPResponse: Error, Equatable {
         return HTTPResponse(status: status, type: "application/json", body: (try? encoder.encode(value)) ?? Data())
     }
 
+    public static func text(_ words: String, status: Int = 200) -> HTTPResponse { HTTPResponse(status: status, type: "text/plain", body: Data(words.utf8)) }
+
+    /// The same problem in plain words, for a Shortcut to show as they are.
+    public var inWords: HTTPResponse { (try? JSONDecoder().decode([String: String].self, from: body)["error"]).map { .text($0, status: status) } ?? self }
+
     public static func problem(_ status: Int, _ message: String) -> HTTPResponse { json(["error": message], status: status) }
 
     private static let reasons = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",

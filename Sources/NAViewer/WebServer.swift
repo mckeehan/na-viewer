@@ -81,7 +81,7 @@ final class WebServer {
 
     func startPairing() { pairing = PairingCode() }
     func stopPairing() { pairing = nil }
-    func remove(_ device: Device) { devices.removeAll { $0.id == device.id } }
+    func remove(_ device: Device) { devices.removeAll { $0.id == device.id || $0.owner == device.id } }
 
     private struct Pairing: Decodable { let code: String, name: String }
 
@@ -101,12 +101,21 @@ final class WebServer {
         return .json(["key": key])
     }
 
-    /// Whether the request has the key of a paired device.
-    private func isAllowed(_ request: HTTPRequest) -> Bool {
-        guard let key = request.key, let i = devices.firstIndex(where: { $0.has(key) }) else { return false }
+    /// A key for a Shortcut on that device, which can only add actions.
+    private func shortcut(for owner: Device) throws -> [String: String] {
+        guard let file = Capture.file(in: library) else { throw HTTPResponse.problem(404, "na doesn’t know any todo files yet.") }
+        let (device, key) = Device.new("Shortcut on \(owner.name)", onlyAddsFor: owner.id)
+        // A new one takes the place of any made before.
+        devices = devices.filter { $0.owner != owner.id } + [device]
+        return ["key": key, "file": file.name]
+    }
+
+    /// The paired device whose key the request has.
+    private func sender(of request: HTTPRequest) -> Device? {
+        guard let key = request.key, let i = devices.firstIndex(where: { $0.has(key) }) else { return nil }
         // Saved at most once a minute.
         if devices[i].seen.map({ Date().timeIntervalSince($0) > 60 }) ?? true { devices[i].seen = Date() }
-        return true
+        return devices[i]
     }
 
     // MARK: Connections
@@ -161,7 +170,8 @@ final class WebServer {
                 return try WebPage.file(request.path, icon: Self.icon)
             }
             if request.method == "POST", request.path == "/api/pair" { return try pair(request) }
-            guard isAllowed(request) else { throw HTTPResponse.problem(401, "This device isn’t paired with NA Viewer.") }
+            guard let sender = sender(of: request) else { throw HTTPResponse.problem(401, "This device isn’t paired with NA Viewer.") }
+            guard sender.may(request) else { throw HTTPResponse.problem(403, "This key can only add actions.") }
             library.refresh()
             switch (request.method, request.path) {
             case ("GET", "/api/home"): return .json(home)
@@ -169,14 +179,15 @@ final class WebServer {
             case ("GET", "/api/list"): return .json(try list(request.query))
             case ("GET", "/api/forecast"): return .json(forecast)
             case ("POST", "/api/add"): return .json(try await add(try request.json(WebAddition.self)))
+            case ("POST", "/api/capture"): return .text(try await add(try request.json(WebAddition.self)).summary)
+            case ("POST", "/api/shortcut"): return .json(try shortcut(for: sender))
             case ("POST", "/api/change"): return .json(try await change(try request.json(WebChange.self)))
             case ("POST", "/api/undo"): return .json(try await undo(try request.json(Undo.self)))
             default: throw HTTPResponse.problem(404, "There is nothing here.")
             }
-        } catch let response as HTTPResponse {
-            return response
         } catch {
-            return .problem(400, error.localizedDescription)
+            let problem = error as? HTTPResponse ?? .problem(400, error.localizedDescription)
+            return request.path == "/api/capture" ? problem.inWords : problem
         }
     }
 
@@ -314,7 +325,7 @@ final class WebServer {
             guard (1...64).contains(id.count) else { throw HTTPResponse.problem(400, "That id is too long.") }
             if additions.has(id) { return Done(summary: "Already added", change: nil, item: nil) }
         }
-        let file = try file(addition.file)
+        guard let file = try addition.file.map(file) ?? Capture.file(in: library) else { throw HTTPResponse.problem(404, "na doesn’t know any todo files yet.") }
         let change = try await library.make(try addition.edit(in: file.outline), on: file.url)
         if let id = addition.id { additions.add(id) }
         return done(change, nil)

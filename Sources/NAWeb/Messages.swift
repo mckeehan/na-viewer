@@ -59,7 +59,8 @@ extension TaskState {
 
 /// A new item: its words, and optionally the project it goes in, a date and marks.
 public struct WebAddition: Decodable {
-    public let file: String
+    /// Where captured actions go when missing.
+    public let file: String?
     let text: String
     /// As in `Home:Garden`. The Inbox when missing.
     let project: String?
@@ -68,13 +69,17 @@ public struct WebAddition: Decodable {
     /// Made up by the device, the same each time it sends this addition, so that it is only made once.
     public let id: String?
 
-    public func edit(in outline: Outline, now: Date = Date()) throws -> Edit {
+    public init(file: String, text: String, project: String?, due: String?, isToday: Bool, isFlagged: Bool) {
+        (self.file, self.text, self.project, self.due, self.isToday, self.isFlagged, id) = (file, text, project, due, isToday, isFlagged, nil)
+    }
+
+    public func edit(in outline: Outline, at position: Edit.Position = .end, now: Date = Date()) throws -> Edit {
         guard !text.allSatisfy(\.isWhitespace) else { throw EditError("Type something to add.") }
         var text = text
         if let due, !due.isEmpty { text += " " + TagInput.text("due", try WebChange.date(due, now)) }
         if isToday == true { text += " @today" }
         if isFlagged == true { text += " @flagged" }
-        return .add(text, project: try project.flatMap { $0.isEmpty ? nil : try WebChange.project($0, in: outline) }, at: .end)
+        return .add(text, project: try project.flatMap { $0.isEmpty ? nil : try WebChange.project($0, in: outline) }, at: position)
     }
 }
 

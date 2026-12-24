@@ -8,16 +8,22 @@ public struct Device: Codable, Identifiable, Equatable {
     public let added: Date
     public var seen: Date?
     let hash: String
+    /// Set for the key of a Shortcut, which can only add. It is the device that asked for it, and goes when that does.
+    public let owner: UUID?
+    public var onlyAdds: Bool { owner != nil }
 
     /// A new device, and the key to give it. The key can't be found again.
-    public static func new(_ name: String, now: Date = Date()) -> (Device, key: String) {
+    public static func new(_ name: String, onlyAddsFor owner: UUID? = nil, now: Date = Date()) -> (Device, key: String) {
         let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         let name = String(name.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(40))
-        return (Device(id: UUID(), name: name.isEmpty ? "Device" : name, added: now, seen: nil, hash: hash(key)), key)
+        return (Device(id: UUID(), name: name.isEmpty ? "Device" : name, added: now, seen: nil, hash: hash(key), owner: owner), key)
     }
 
     static func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
+
+    /// Whether it may make this request.
+    public func may(_ request: HTTPRequest) -> Bool { !onlyAdds || (request.method == "POST" && request.path == "/api/capture") }
 
     public func has(_ key: String) -> Bool { hash == Self.hash(key) }
 }

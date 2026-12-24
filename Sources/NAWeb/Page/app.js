@@ -266,13 +266,49 @@ const viewLink = v => link(v.title, v.count, { view: v.id }, { color: v.color })
 // The lists that aren't in the left panel on the Mac, which has them under More too.
 async function moreScreen(from) {
   home = await from.home()
-  return ['More', [el('div', { class: 'card' }, home.views.filter(v => !v.isShown).map(viewLink))]]
+  const hidden = home.views.filter(v => !v.isShown)
+  return ['More', [
+    hidden.length && el('div', { class: 'card' }, hidden.map(viewLink)),
+    el('h2', {}, 'Quick Capture'),
+    el('div', { class: 'card' }, el('button', { class: 'link', onclick: shortcutScreen }, el('span', {}, 'Set Up an iPhone Shortcut'), el('span', {}))),
+  ]]
+}
+
+// How to make the Shortcut, with what has to be pasted into it.
+async function shortcutScreen() {
+  const copy = (title, text) => {
+    const box = el('input', { readonly: true, value: text, 'aria-label': title, onfocus: () => box.select() })
+    return el('div', { class: 'copy' }, box, chip('Copy', undefined, async () => {
+      try { await navigator.clipboard.writeText(text); toast('Copied') } catch { box.focus(); box.setSelectionRange(0, text.length); toast('Hold the selected text to copy it.') }
+    }))
+  }
+  const steps = (made) => [
+    el('p', {}, `In the Shortcuts app, make a new shortcut with these three actions. What you type or say goes to the Inbox of ${made.file}.`),
+    el('ol', {},
+      el('li', {}, el('b', {}, 'Ask for Input'), ' (Text). Or ', el('b', {}, 'Dictate Text'), ', to speak instead.'),
+      el('li', {}, el('b', {}, 'Get Contents of URL'), ', with this address:', copy('Address', new URL('api/capture', location.href.split('#')[0]).href),
+        'Open its options and choose:',
+        el('ul', {},
+          el('li', {}, 'Method: ', el('b', {}, 'POST')),
+          el('li', {}, 'Headers: add one with the key ', el('b', {}, 'Authorization'), ' and this text:', copy('Authorization', 'Bearer ' + made.key)),
+          el('li', {}, 'Request Body: ', el('b', {}, 'JSON'), '. Add a Text field with the key ', el('b', {}, 'text'), ', and choose the answer from step 1 as its text.'))),
+      el('li', {}, el('b', {}, 'Show Notification'), ', with the Contents of URL.')),
+    el('p', {}, 'Then start it from the Home Screen, the Action button, or by saying its name to Siri.'),
+    el('p', { class: 'hint' }, 'The key above can only add actions. It isn’t shown again; setting this up again makes a new one, and the old one stops working. It also stops when this phone is removed in NA Viewer’s settings. Don’t share the shortcut, as the key is in it.')]
+  const wrong = el('p', { class: 'bad-text', role: 'alert' })
+  const draw = (...content) => openSheet(el('div', { class: 'bar' }, el('span', {}, ''), el('b', {}, 'iPhone Shortcut'), el('button', { onclick: closeSheet }, 'Done')), ...content)
+  const button = el('button', { class: 'main', onclick: async () => {
+    button.disabled = true
+    try { draw(...steps(await api('shortcut', {}))) } catch (e) { wrong.textContent = e.message; button.disabled = false }
+  } }, 'Make a Key')
+  draw(el('p', {}, 'A shortcut adds an action without opening this app. It takes a few minutes to set up, once.'),
+    el('p', { class: 'hint' }, 'It gets a key of its own, which can only add actions. If you set one up on this phone before, that one stops working.'), wrong, button)
 }
 
 async function homeScreen(from) {
   home = await from.home()
   return ['Lists', [
-    el('div', { class: 'card' }, home.views.filter(v => v.isShown).map(viewLink), home.views.some(v => !v.isShown) && link('More', 0, { at: 'more' })),
+    el('div', { class: 'card' }, home.views.filter(v => v.isShown).map(viewLink), link('More', 0, { at: 'more' })),
     home.files.length ? el('h2', {}, 'Todo Files') : el('p', { class: 'empty' }, 'na doesn’t know any todo files yet.'),
     el('div', { class: 'card' }, home.files.map(f => link(f.name, f.count, { file: f.file }))),
     !isSecureContext && el('p', { class: 'hint' }, 'This address isn’t https, so your phone won’t open the app without a connection. Actions you add while it is open are still kept until they can be sent.'),

@@ -24,6 +24,8 @@ h2 small { font-weight: 400; margin-left: 6px; }
 h2.late { color: var(--red); }
 .card { background: var(--card); border-radius: 14px; overflow: hidden; }
 .card > * + * { border-top: 1px solid var(--line); }
+ol, ul { padding-left: 22px; } li { margin: 10px 0; }
+.copy { display: flex; gap: 8px; margin: 8px 0; } .copy input { flex: 1; min-width: 0; } .copy .chip { flex: none; }
 .empty { padding: 48px 24px; text-align: center; color: var(--dim); }
 
 .link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; text-align: left; }

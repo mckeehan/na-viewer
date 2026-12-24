@@ -116,6 +116,21 @@ final class MessageTests: XCTestCase {
         XCTAssertEqual(status(#"{"file":"f","line":-1,"text":"- gone","state":"done"}"#), 409)
     }
 
+    func testAShortcutCanOnlyAdd() throws {
+        func request(_ line: String) throws -> HTTPRequest { try XCTUnwrap(HTTPRequest.read(Data("\(line) HTTP/1.1\r\n\r\n".utf8))) }
+        let phone = Device.new("iPhone").0, (shortcut, key) = Device.new("Shortcut", onlyAddsFor: phone.id)
+        XCTAssertTrue(shortcut.has(key))
+        XCTAssertTrue(shortcut.may(try request("POST /api/capture")))
+        for line in ["GET /api/home", "GET /api/capture", "POST /api/add", "POST /api/change", "POST /api/shortcut", "POST /api/capture/"] {
+            XCTAssertFalse(shortcut.may(try request(line)), line)
+            XCTAssertTrue(phone.may(try request(line)), line)
+        }
+        // Devices paired before there were Shortcuts can still do everything.
+        let old = #"[{"id":"\(UUID().uuidString)","name":"iPhone","added":0,"hash":"x"}]"#.replacingOccurrences(of: #"\(UUID().uuidString)"#, with: UUID().uuidString)
+        XCTAssertEqual(try JSONDecoder().decode([Device].self, from: Data(old.utf8)).map(\.onlyAdds), [false])
+        XCTAssertEqual(HTTPResponse.problem(403, "No").inWords, .text("No", status: 403))
+    }
+
     func testAdditionsAreRemembered() throws {
         var additions = Additions()
         for n in 0..<600 { additions.add("\(n)") }
