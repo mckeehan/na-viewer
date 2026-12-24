@@ -97,3 +97,31 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 | `POST /api/shortcut` | `{}` gives a `{key}` for a Shortcut, and the `file` it adds to. |
 | `POST /api/change` | `{file, line, text}` as the item was given, and one of `title`, `note`, `state`, `due`, `defer`, `priority`, `isFlagged`, `isToday`, `isNext`, `project`, `subtask`. |
 | `POST /api/undo` | `{change}`, the id an addition or change gave, while it is the latest. |
+
+## Jira
+
+`jira-to-na` is a separate command that copies the Jira items a search finds into a todo file.
+
+    ./scripts/build-jira-to-na.sh    # builds dist/jira-to-na
+    dist/jira-to-na --preview        # shows what would change, and writes nothing
+    dist/jira-to-na
+
+It reads Jira through Atlassian's [acli](https://developer.atlassian.com/cloud/acli/), so sign in once with `acli jira auth login`; no token is kept here. Settings are in `~/.config/jira-to-na/config.json5`, or the file given with `--config`:
+
+```json5
+{
+  file: '~/work/jira.na-taskpaper',         // required; its folder has to exist
+  site: 'https://example.atlassian.net',    // required, for links
+  jql: 'assignee = currentUser() AND statusCategory != Done',  // required
+  project: 'JIRA Tasks',                    // where new items go
+  tags: ['na'],                             // given to new items
+  statusTags: { 'In Progress': ['flagged'], 'Blocked': ['waiting'] },
+  // acli: '/path/to/acli',                 // if it isn't found by itself
+}
+```
+
+- Each item becomes `- GD-1 Its summary @na @jira(In Progress)`, with its link as a note. The `@jira` tag marks what the import looks after; other items in the file are never changed, nor is anything in Archive.
+- An item the search no longer finds is finished with `@done`. One that comes back, or that you finished while Jira still lists it, is reopened. Mark an item `@cancelled` to keep it off the list.
+- The words follow Jira's summary. Notes, tags and the project you move an item to are kept. `statusTags` are added and removed only when the status in Jira changes.
+- If Jira can't be read, nothing is written. `doing` entries aren't finished along with an item; the output says so when one may be running.
+- To run it every hour, have launchd start `dist/jira-to-na` with a `StartInterval` of 3600, from a property list in `~/Library/LaunchAgents`.
