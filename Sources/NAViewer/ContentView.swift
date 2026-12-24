@@ -16,6 +16,10 @@ struct ContentView: View {
     /// What is typed into the search field of an action view. Kept apart so Todos is unchanged on return.
     @State private var viewQuery = ""
     @State private var adding = false
+    /// The day the action being added is due, when it is added from one.
+    @State private var newDue: Date?
+    /// The day the agenda shows. Nil follows today.
+    @State private var agendaDay: Date?
     @State private var selection: [Selection] = []
     @AppStorage("detailsWidth") private var detailsWidth = 290.0
     @AppStorage("filterListWidth") private var filterListWidth = 210.0
@@ -31,7 +35,7 @@ struct ContentView: View {
     @State private var reviewing: ReviewView.Project?
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
     private var isReview: Bool { selectedView == ReviewView.id }
-    private var isForecast: Bool { selectedView == ForecastView.id }
+    private var isAgenda: Bool { selectedView == AgendaView.id }
     /// The project under review, which is where new actions go.
     private var reviewed: ReviewView.Row? { isReview ? ReviewView.current(library.reviews(every: reviewEvery), reviewing) : nil }
 
@@ -46,15 +50,15 @@ struct ContentView: View {
         isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : sidebar.rows(library.savedSearches).first { $0.id == selectedView && $0.problem == nil }?.view
     }
     private var railSelection: Binding<String> {
-        Binding(get: { isTags || isReview || isForecast || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
+        Binding(get: { isTags || isReview || isAgenda || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
     }
     private var isAll: Bool { selectedFile == Self.allFiles }
     private var files: [TodoFile] {
         if let reviewed { return [reviewed.file] }
-        return view != nil || isReview || isForecast || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
+        return view != nil || isReview || isAgenda || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
     }
-    private var title: String { isReview ? "Review" : isForecast ? "Forecast" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
-    private var singleFile: TodoFile? { view == nil && !isReview && !isForecast && !isAll ? files.first : nil }
+    private var title: String { isReview ? "Review" : isAgenda ? "Agenda" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
+    private var singleFile: TodoFile? { view == nil && !isReview && !isAgenda && !isAll ? files.first : nil }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -62,11 +66,14 @@ struct ContentView: View {
             Divider()
             if isTags {
                 tags
-            } else if isForecast {
-                ForecastView(library: library, calendars: calendars, selection: $selection) { tag in
+            } else if isAgenda {
+                AgendaView(library: library, sidebar: sidebar, calendars: calendars, chosenDay: $agendaDay, selection: $selection) { tag in
                     (selectedView, selectedFile) = (Self.todos, Self.allFiles)
                     // Changing the file sets its own search first.
                     DispatchQueue.main.async { query = tag }
+                } add: { day in
+                    newDue = day
+                    adding = true
                 }
             } else if isReview {
                 ReviewView(library: library, chosen: $reviewing, selection: $selection)
@@ -89,21 +96,21 @@ struct ContentView: View {
         .navigationTitle(title)
         .navigationSubtitle(singleFile?.folder ?? "")
         .toolbar {
-            Button("New Action", systemImage: "plus") { adding = true }
+            Button("New Action", systemImage: "plus") { newDue = nil; adding = true }
                 .keyboardShortcut("n")
                 .help("Add a next action (⌘N)")
                 .disabled(files.isEmpty)
             if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isForecast ? $focus : .constant(nil))
+            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isAgenda ? $focus : .constant(nil), due: $newDue)
         }
         .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
         .modifier(Requests(library: library, files: files, selection: $selection))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
-            if !isAll, files.isEmpty, view == nil, !isReview, !isForecast { selectedFile = Self.allFiles }
+            if !isAll, files.isEmpty, view == nil, !isReview, !isAgenda { selectedFile = Self.allFiles }
             selection = selection.compactMap { old in
                 library.find(old).map { file, item in
                     var new = old
@@ -112,15 +119,15 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: selectedView) { selection = []; reviewing = nil }
+        .onChange(of: selectedView) { selection = []; reviewing = nil; agendaDay = nil }
         .onChange(of: selectedFile) { selection = []; focus = nil; query = isAll ? Filters.next : "" }
         .onChange(of: view?.id) { viewQuery = "" }
         .onChange(of: ReminderKey(files: library.files, isOn: reminds, time: reminderTime, day: Calendar.current.startOfDay(for: library.now)), initial: true) { _, key in
             reminders.sync(key.files, isOn: key.isOn, dayTime: key.time)
         }
-        .task(id: showsEvents ? ForecastView.span(library.now) : nil) { await calendars.show(showsEvents ? ForecastView.span(library.now) : nil) }
+        .task(id: showsEvents ? AgendaView.span(agendaDay, now: library.now) : nil) { await calendars.show(showsEvents ? AgendaView.span(agendaDay, now: library.now) : nil) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if calendars.isDenied { Task { await calendars.show(showsEvents ? ForecastView.span(library.now) : nil) } }
+            if calendars.isDenied { Task { await calendars.show(showsEvents ? AgendaView.span(agendaDay, now: library.now) : nil) } }
             // Notifications may have been allowed in System Settings meanwhile.
             if reminders.isDenied { reminders.sync(library.files, isOn: reminds, dayTime: reminderTime) }
         }
@@ -130,6 +137,8 @@ struct ContentView: View {
             show(info)
         }
         .onAppear {
+            // What the agenda has replaced.
+            if selectedView == "forecast" { selectedView = AgendaView.id }
             if !isAll, !library.files.contains(where: { $0.url.path == selectedFile }) { selectedFile = Self.allFiles }
             if isAll { query = Filters.next }
         }
@@ -244,7 +253,10 @@ struct AddActionSheet: View {
     let library: Library
     let files: [TodoFile]
     @Binding var focus: String?
+    /// A day to make it due, unless the user clears it.
+    @Binding var due: Date?
     @Environment(\.dismiss) private var dismiss
+    @State private var isDue = true
     @State private var text = ""
     @State private var fileID: URL?
     @State private var project = ""
@@ -272,6 +284,7 @@ struct AddActionSheet: View {
                     Text("Bottom").tag(true)
                 }
                 .pickerStyle(.segmented)
+                if let due { Toggle("Due \(due.formatted(.dateTime.weekday(.wide).month().day()))", isOn: $isDue) }
             }
             HStack {
                 Text("@na is added for you.").font(.caption).foregroundStyle(.secondary)
@@ -297,8 +310,10 @@ struct AddActionSheet: View {
     private func add() {
         guard let file else { return }
         let target = file.outline.project(at: project).map { file.outline.items[$0] }
+        var text = text
+        if let due, isDue, Outline("- " + text).items.first?.tag("due") == nil { text += " @due(\(TagDate(due, hasTime: false).text))" }
         dismiss()
-        Task { await library.perform(.add(text, project: target, at: atEnd ? .end : .start), on: file.url) }
+        Task { [text] in await library.perform(.add(text, project: target, at: atEnd ? .end : .start), on: file.url) }
     }
 }
 

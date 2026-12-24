@@ -315,7 +315,7 @@ final class WebServer {
     }
 
     private var forecast: Forecast {
-        let files = library.files, found = ForecastDay.days(files.map(\.outline), count: ForecastView.count, now: library.now)
+        let files = library.files, found = ForecastDay.days(files.map(\.outline), count: 28, now: library.now)
         return Forecast(days: found.days.filter { !$0.entries.isEmpty }.map { day in
             let isNear = day.date.map { Calendar.current.isDateInToday($0) || Calendar.current.isDateInTomorrow($0) } ?? false
             return .init(title: day.date.map { isNear ? TagDate($0, hasTime: false).relative(to: library.now) : $0.formatted(.dateTime.weekday(.wide)) } ?? "Past Due",

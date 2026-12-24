@@ -164,6 +164,13 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(try DoingEntry.parse(Data(#"{"section":"","items":[],"timers":""}"#.utf8), linkedTo: "x"), [])
     }
 
+    func testDoingEntriesOfADay() throws {
+        let json = #"{"items":[{"date":"2026-12-24 12:16:00 -0500","end_date":"","title":"Shop @x","section":"Travel","note":"Big store\n[details](<https://e.com/a%2Fb.md>)"},{"date":"2026-12-24 08:11:00 -0500","end_date":"","title":"Fix it","section":"Currently","note":"na:0123abcd\nna: see below"},{"date":"2026-12-24 09:00:00 -0500","end_date":"","title":"Plain","section":"Currently"}]}"#
+        let entries = try DoingEntry.parse(Data(json.utf8))
+        XCTAssertEqual(entries.map(\.title), ["Fix it", "Plain", "Shop @x"])
+        XCTAssertEqual(entries.map(\.noteLines), [["na: see below"], [], ["Big store", "[details](https://e.com/a%2Fb.md)"]])
+    }
+
     func testConventions() throws {
         func item(_ t: String) -> Item { Outline(t).items[0] }
         let a = item("- a @priority(3) @due(2026-12-24) @defer(2026-12-23 14:00) @flagged @today")

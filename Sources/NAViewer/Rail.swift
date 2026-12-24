@@ -1,7 +1,7 @@
 import SwiftUI
 import TaskPaperKit
 
-/// The compact strip of icons on the far left: Todos, the searches chosen in Settings, Tags, Review, Forecast, then More with the other searches.
+/// The compact strip of icons on the far left: Agenda, Todos, the searches chosen in Settings, Tags, Review, then More with the other searches.
 struct Rail: View {
     let library: Library
     let sidebar: SidebarStore
@@ -25,12 +25,12 @@ struct Rail: View {
 
     /// `current` is a search opened from More, which has an icon only while it is open.
     private func entries(_ rows: [SidebarStore.Row], current: SidebarStore.Row?) -> [Entry] {
-        [Entry(id: ContentView.todos, title: "Todos", icon: "checklist", color: .blue, help: "Todo files and their projects")]
+        [Entry(id: AgendaView.id, title: "Agenda", icon: "calendar", color: .teal, help: "A day's events and dated items, what you were doing, and a task list"),
+         Entry(id: ContentView.todos, title: "Todos", icon: "checklist", color: .blue, help: "Todo files and their projects")]
         + rows.map(entry)
         + [Entry(id: ContentView.tags, title: "Tags", icon: "tag.fill", color: .purple, help: "Tags from every todo file")]
         + [Entry(id: ReviewView.id, title: "Review", icon: "cup.and.saucer.fill", color: .brown, count: library.reviews(every: usual).count(where: \.review.isDue),
-                 help: "Projects to look over"),
-           Entry(id: ForecastView.id, title: "Forecast", icon: "calendar", color: .teal, help: "What the coming days hold")]
+                 help: "Projects to look over")]
         + (current.map { [entry($0)] } ?? [])
     }
 

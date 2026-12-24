@@ -27,6 +27,14 @@ enum Doing {
         return try? DoingEntry.parse(output, linkedTo: id)
     }
 
+    /// Everything logged on a day, from every section. Read in the home folder, so no todo file's own settings apply.
+    static func entries(on day: Date) async -> [DoingEntry]? {
+        let date = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        let text = String(format: "%04d-%02d-%02d", date.year ?? 0, date.month ?? 0, date.day ?? 0)
+        guard let output = await output(FileManager.default.homeDirectoryForCurrentUser.appending(path: ".doingrc"), ["on", "--output", "json", text]) else { return nil }
+        return try? DoingEntry.parse(output)
+    }
+
     private static func run(_ file: URL, _ arguments: String...) async -> Bool { await output(file, arguments) != nil }
 
     /// What the command printed, or nil if it failed or took too long.

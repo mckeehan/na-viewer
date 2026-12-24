@@ -272,6 +272,8 @@ struct RowView: View {
     let perform: (Edit) -> Void
     /// Where it is, for lists that don't show its project above it.
     var place: String?
+    /// Takes the place of its tags, for lists that only say why it is there.
+    var summary: Text?
     /// Nil for anything but a project that can be set aside.
     var status: ProjectStatus?
     @State private var hovering = false
@@ -283,20 +285,25 @@ struct RowView: View {
     var body: some View {
         let look = theme.look(item, size: fontSize)
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            marker.frame(width: 24)
+            marker.frame(width: max(24, fontSize * 1.7))
             if item.type == .task {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ItemText.linked(item.words))
                         .strikethrough(look.strikethrough ?? isClosed, color: look.strikethroughColor ?? .secondary)
                         .foregroundStyle(titleStyle(look))
                         .fixedSize(horizontal: false, vertical: true)
-                    if item.tags.contains(where: { $0.name != "flagged" }) { ItemTags(item: item, isClosed: isClosed, today: today, fontSize: fontSize) }
+                    if let summary {
+                        summary.font(.system(size: fontSize * 0.85)).lineLimit(1)
+                    } else if item.tags.contains(where: { $0.name != "flagged" }) { ItemTags(item: item, isClosed: isClosed, today: today, fontSize: fontSize) }
                     if let place { Text(place).font(.system(size: fontSize * 0.8)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 buttons
             } else {
-                Text(ItemText.styled(item, theme: theme)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(summary == nil ? ItemText.styled(item, theme: theme) : AttributedString(item.title)).foregroundStyle(titleStyle(look)).fixedSize(horizontal: false, vertical: true)
+                    if let summary { summary.font(.system(size: fontSize * 0.85)).lineLimit(1) }
+                }
                 if let fold, fold.isCollapsed { HiddenCount(count: fold.hidden) }
                 if let status { ProjectStatusMark(status: status, today: today) }
                 if let place { Text(place).font(.system(size: fontSize * 0.8)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 8) }
@@ -310,7 +317,7 @@ struct RowView: View {
         .padding(.trailing, 6)
         .background(isSelected ? theme.selection : look.background ?? .clear, in: RoundedRectangle(cornerRadius: 6))
         .padding(.leading, 8 + CGFloat(indent) * fontSize * 1.6)
-        .padding(.top, item.type == .project ? fontSize * 0.6 : 0)
+        .padding(.top, item.type == .project && summary == nil ? fontSize * 0.6 : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { select(true) }

@@ -33,8 +33,13 @@ public struct DoingEntry: Equatable {
     /// The entry's note without the line that links it to a todo.
     public let note: String
 
-    /// The entries linked to an id, oldest first. `doing` matches loosely, so the link is checked here.
-    public static func parse(_ json: Data, linkedTo id: String) throws -> [DoingEntry] {
+    /// The note's lines. Links lose the `<>` that some writers put around an address.
+    public var noteLines: [String] {
+        note.components(separatedBy: "\n").filter { !$0.isEmpty }.map { $0.replacing(#/\]\(<([^<>\s]+)>\)/#) { "](\($0.output.1))" } }
+    }
+
+    /// The entries `doing` reported, oldest first. With an id, only those linked to it: `doing` matches loosely, so the link is checked here.
+    public static func parse(_ json: Data, linkedTo id: String? = nil) throws -> [DoingEntry] {
         struct Output: Decodable {
             struct Item: Decodable { let date: String, end_date: String?, title: String, section: String?, note: String? }
             let items: [Item]
@@ -44,12 +49,12 @@ public struct DoingEntry: Equatable {
         f.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
         return try JSONDecoder().decode(Output.self, from: json).items.compactMap { item in
             let note = (item.note ?? "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard note.contains(DoingLink.note(id)), let start = f.date(from: item.date) else { return nil }
+            guard id.map({ note.contains(DoingLink.note($0)) }) ?? true, let start = f.date(from: item.date) else { return nil }
             var title = item.title
             for tag in TagParser.parse(title).reversed() where tag.name == "done" { title.removeSubrange(tag.range) }
             return DoingEntry(title: title.split(separator: " ").joined(separator: " "), start: start,
                               end: item.end_date.flatMap { f.date(from: $0) }, section: item.section ?? "",
-                              note: note.filter { $0 != DoingLink.note(id) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+                              note: note.filter { $0.wholeMatch(of: #/na:[0-9a-f]{8}/#) == nil && $0 != id.map(DoingLink.note) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
         }
         .sorted { $0.start < $1.start }
     }

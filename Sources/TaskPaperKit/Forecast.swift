@@ -8,6 +8,11 @@ extension Outline {
             return item.state != .done && item.state != .cancelled && !(item.type == .project && item.title == "Archive")
         }
     }
+
+    /// What can have a day of its own: live items with a date or `@today`, unless a project on hold keeps them waiting.
+    var dated: [Item] {
+        items.filter { $0.type != .note && ($0.due != nil || deferral(of: $0.id) != nil || $0.isToday) && isLive($0.id) && holder(of: $0.id) == nil }
+    }
 }
 
 /// What the todo files hold for one day.
@@ -40,7 +45,7 @@ public struct ForecastDay: Equatable {
             return ahead + 1
         }
         for (file, outline) in outlines.enumerated() {
-            for item in outline.items where item.type != .note && (item.due != nil || outline.deferral(of: item.id) != nil || item.isToday) && outline.isLive(item.id) && outline.holder(of: item.id) == nil {
+            for item in outline.dated {
                 var listed = Set<Int>()
                 func add(_ day: Int, _ reason: Reason, _ date: TagDate?) {
                     guard listed.insert(day).inserted else { return }

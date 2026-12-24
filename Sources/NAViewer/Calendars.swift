@@ -9,6 +9,7 @@ struct CalendarEvent: Identifiable, Equatable {
     let end: Date
     let isAllDay: Bool
     let color: Color
+    let calendar: String
     /// The calendar, and the place if it has one.
     let details: String
 
@@ -58,8 +59,8 @@ final class Calendars {
         (observer, store, events, all, isDenied) = (nil, nil, [], [], false)
     }
 
-    func setHidden(_ id: String, _ isHidden: Bool) {
-        if isHidden { hidden.insert(id) } else { hidden.remove(id) }
+    func setHidden(_ ids: [String], _ isHidden: Bool) {
+        if isHidden { hidden.formUnion(ids) } else { hidden.subtract(ids) }
         UserDefaults.standard.set(hidden.sorted(), forKey: Self.hiddenKey)
         load()
     }
@@ -76,7 +77,7 @@ final class Calendars {
             .filter { event in event.status != .canceled && event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } != true }
             .map { event in
                 CalendarEvent(id: "\(event.eventIdentifier ?? event.calendarItemIdentifier) \(event.startDate.timeIntervalSince1970)", title: event.title ?? "Untitled",
-                              start: event.startDate, end: event.endDate, isAllDay: event.isAllDay, color: Color(nsColor: event.calendar.color),
+                              start: event.startDate, end: event.endDate, isAllDay: event.isAllDay, color: Color(nsColor: event.calendar.color), calendar: event.calendar.title,
                               details: [event.calendar.title, event.location].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             }
             .sorted { ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title) }
@@ -87,35 +88,81 @@ final class Calendars {
     }
 }
 
+/// Turns calendar events on and chooses which calendars they come from.
 struct CalendarSettings: View {
     let calendars: Calendars
     @AppStorage(Calendars.setting) private var isOn = false
 
+    private struct Account: Identifiable {
+        let id: String
+        let calendars: [(id: String, title: String, account: String, color: Color)]
+    }
+
+    private var accounts: [Account] {
+        Dictionary(grouping: calendars.all, by: \.account).map { Account(id: $0.key, calendars: $0.value) }.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+
     var body: some View {
-        Section {
-            Toggle("Show calendar events in Forecast", isOn: $isOn)
-            if isOn {
-                if calendars.isDenied {
-                    HStack {
-                        Label("macOS isn’t letting NA Viewer read your calendars.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Spacer()
-                        Button("Open System Settings", action: Calendars.openSystemSettings)
-                    }
-                } else if !calendars.all.isEmpty {
-                    DisclosureGroup("Calendars") {
-                        ForEach(calendars.all, id: \.id) { calendar in
-                            Toggle(isOn: Binding(get: { !calendars.hidden.contains(calendar.id) }, set: { calendars.setHidden(calendar.id, !$0) })) {
-                                Label { Text(calendar.title) + Text("  " + calendar.account).foregroundStyle(.secondary) } icon: { Image(systemName: "circle.fill").foregroundStyle(calendar.color) }
-                            }
-                            .toggleStyle(.checkbox)
-                        }
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Show calendar events in Agenda")
+                    Text("Events are only read, never changed, and stay on this Mac.").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("Show calendar events in Agenda", isOn: $isOn).toggleStyle(.switch).labelsHidden()
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            Divider()
+            if !isOn {
+                ContentUnavailableView("Calendar Events Are Off", systemImage: "calendar", description: Text("Turn them on to choose which calendars the agenda shows. macOS asks for permission first."))
+            } else if calendars.isDenied {
+                ContentUnavailableView {
+                    Label("No Access to Your Calendars", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("macOS isn’t letting NA Viewer read your calendars.")
+                } actions: {
+                    Button("Open System Settings", action: Calendars.openSystemSettings)
+                }
+            } else {
+                List {
+                    ForEach(accounts) { account in
+                        Section { ForEach(account.calendars, id: \.id) { row($0.id, $0.title, $0.color) } } header: { header(account) }
                     }
                 }
+                Divider()
+                HStack {
+                    let shown = calendars.all.count { !calendars.hidden.contains($0.id) }
+                    Text("\(shown) of \(calendars.all.count) calendars shown").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    Spacer()
+                }
+                .padding(12)
             }
-        } footer: {
-            Text("Events are only read, never changed, and stay on this Mac.")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: 470)
+    }
+
+    private func row(_ id: String, _ title: String, _ color: Color) -> some View {
+        Toggle(isOn: Binding(get: { !calendars.hidden.contains(id) }, set: { calendars.setHidden([id], !$0) })) {
+            HStack(spacing: 8) {
+                Circle().fill(color).frame(width: 11, height: 11).accessibilityHidden(true)
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 4)
+            .contentShape(Rectangle())
+        }
+        .toggleStyle(.checkbox)
+        .padding(.vertical, 2)
+    }
+
+    private func header(_ account: Account) -> some View {
+        let ids = account.calendars.map(\.id), allShown = calendars.hidden.isDisjoint(with: ids)
+        return HStack {
+            Text(account.id.isEmpty ? "Other" : account.id)
+            Spacer()
+            Button(allShown ? "Hide All" : "Show All") { calendars.setHidden(ids, allShown) }.buttonStyle(.link).font(.callout)
+                .accessibilityLabel("\(allShown ? "Hide" : "Show") every calendar in \(account.id)")
         }
     }
 }

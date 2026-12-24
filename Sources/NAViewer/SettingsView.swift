@@ -15,8 +15,9 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            GeneralSettings(library: library, reminders: reminders, calendars: calendars).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            GeneralSettings(library: library, reminders: reminders).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
             SidebarSettings(store: sidebar, library: library).tabItem { Label("Left Panel", systemImage: "sidebar.left") }.tag("sidebar")
+            CalendarSettings(calendars: calendars).tabItem { Label("Calendars", systemImage: "calendar") }.tag("calendars")
             CaptureSettings(capture: capture, library: library).tabItem { Label("Capture", systemImage: "tray.and.arrow.down") }.tag("capture")
             WebSettings(server: server).tabItem { Label("Phone", systemImage: "iphone") }.tag("web")
             ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }.tag("themes")
@@ -28,7 +29,6 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     let library: Library
     let reminders: Reminders
-    let calendars: Calendars
     @AppStorage(Doing.setting) private var usesDoing = true
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
 
@@ -42,13 +42,12 @@ private struct GeneralSettings: View {
             } footer: {
                 Text(Doing.binary == nil
                      ? "Install the doing command to keep a time log of the actions you start and finish here."
-                     : "Starting an action also starts an entry in your doing log, finishing or pausing it finishes the entry, and the details panel shows the entries. When off, your doing log is neither read nor changed, and entries already running keep running.")
+                     : "Starting an action also starts an entry in your doing log, finishing or pausing it finishes the entry, and the details panel shows the entries. Agenda shows a day’s log. When off, your doing log is neither read nor changed, and entries already running keep running.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ReminderSettings(reminders: reminders)
-            CalendarSettings(calendars: calendars)
             Section {
                 Picker("Review projects", selection: $reviewEvery) {
                     ForEach(ReviewView.choices, id: \.self) { Text($0.capitalizedFirst).tag($0) }
