@@ -36,3 +36,7 @@ Then see [Getting started](docs/getting-started.md).
 
 - [docs](docs/README.md): how to use each feature
 - [tech](tech/README.md): how it works, building, and the web API
+
+## License
+
+[MIT](LICENSE)
