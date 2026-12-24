@@ -6,8 +6,8 @@ enum ProjectType: String { case sequential, parallel, singleaction }
 extension Outline {
     /// The task to make the next action now that this one is closed. Nil when its project still has a next action, or the order of its tasks doesn't matter.
     ///
-    /// Subtasks come before the task they belong to. After the last task, it is the first one passed over.
-    public func following(_ id: Int) -> Item? {
+    /// Subtasks come before the task they belong to. After the last task, it is the first one passed over. What is put off until later is skipped.
+    public func following(_ id: Int, now: Date = Date()) -> Item? {
         let closed = items[id]
         guard closed.type == .task, closed.state == .done || closed.state == .cancelled, holder(of: id) == nil, let project = project(containing: id) else { return nil }
         let type = project.tag("projecttype")?.value.flatMap { ProjectType(rawValue: $0.lowercased()) }
@@ -27,6 +27,6 @@ extension Outline {
         guard let at = order.firstIndex(of: id) else { return nil }
         let open = order[(at + 1)...] + order[..<at]
         guard !open.contains(where: { items[$0].tag("na") != nil || items[$0].state == .inProgress }) else { return nil }
-        return open.first.map { items[$0] }
+        return open.first { !isDeferred($0, now: now) }.map { items[$0] }
     }
 }

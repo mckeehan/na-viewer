@@ -15,7 +15,7 @@ Trip to the Coast:
 	- Make a packing list
 ```
 
-Finish "Compare train times", and the project has no next action left. A bar at the bottom suggests **Next step: "Reserve the cottage"**. Click **Make Next Action** (⇧⌘N) to tag it `@na`, or ignore it. While the project still has another action tagged `@na`, nothing is suggested.
+Finish "Compare train times", and the project has no next action left. A bar at the bottom suggests **Next step: "Reserve the cottage"**. Click **Make Next Action** (⇧⌘N) to tag it `@na`, or ignore it. Actions that are waiting or [put off until later](dates.md#putting-something-off) are skipped. While the project still has another action tagged `@na`, nothing is suggested.
 
 ### Changing when it suggests
 

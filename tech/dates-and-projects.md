@@ -28,7 +28,7 @@ na takes no notice of any of this, so `na next` still lists these actions.
 
 ## Next steps
 
-Finishing or cancelling a project's last `@na` action suggests the next open one in the list, subtasks before the task they belong to, skipping those waiting or maybe. With `@projecttype(sequential)`, the finished action needn't have had `@na`. Nothing is suggested for items finished outside the app, but Review flags their project.
+Finishing or cancelling a project's last `@na` action suggests the next open one in the list, subtasks before the task they belong to, skipping those waiting, maybe or deferred. With `@projecttype(sequential)`, the finished action needn't have had `@na`. Nothing is suggested for items finished outside the app, but Review flags their project.
 
 In files that never use `@na`, Review counts whatever can be done now.
 

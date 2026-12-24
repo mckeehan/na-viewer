@@ -8,7 +8,7 @@ final class SequenceTests: XCTestCase {
         XCTAssertEqual(following(2, "P:\n\t- a @done\n\t- b @na @done\n\t- c\n\t- d"), "- c")
         // Last in line: the first one passed over.
         XCTAssertEqual(following(3, "P:\n\t- a\n\t- b\n\t- c @na @done"), "- a")
-        XCTAssertEqual(following(1, "P:\n\t- a @na @cancelled\n\t- b @waiting\n\t\t- b1\n\t- c @maybe\n\t- d @defer(2099-01-01)"), "- d @defer(2099-01-01)")
+        XCTAssertEqual(following(1, "P:\n\t- a @na @cancelled\n\t- b @waiting\n\t\t- b1\n\t- c @maybe\n\t- d"), "- d")
         XCTAssertNil(following(1, "P:\n\t- a @na @done"))
         XCTAssertNil(following(1, "P:\n\t- a @na @done\n\tQ:\n\t\t- b"))
         XCTAssertEqual(following(1, "P:\n- a @na @done\n- b"), "- b") // the way na adds them
@@ -28,6 +28,20 @@ final class SequenceTests: XCTestCase {
         XCTAssertNil(following(1, "P:\n\t- a @done\n\t- b"))
         XCTAssertNil(following(1, "P:\n\t- a @na\n\t- b"))
         XCTAssertNil(following(0, "- a @na @done\n- b"))
+    }
+
+    func testDeferredActionsAreSkipped() {
+        XCTAssertEqual(following(1, "P:\n\t- a @na @done\n\t- b @defer(2099-01-01)\n\t\t- b1\n\t- c"), "- c")
+        // Back to one passed over, rather than one further on that has to wait.
+        XCTAssertEqual(following(2, "P:\n\t- a\n\t- b @na @done\n\t- c @defer(2099-01-01)"), "- a")
+        XCTAssertNil(following(1, "P:\n\t- a @na @done\n\t- b @defer(2099-01-01)"))
+        XCTAssertNil(following(1, "P:\n\t- a @na @done\n\t- b\nProject Reviews:\n\tP @onhold"))
+        XCTAssertNil(following(1, "P:\n\t- a @na @done\n\t- b\nProject Reviews:\n\tP @deferuntil(2099-01-01)"))
+        XCTAssertEqual(following(1, "P:\n\t- a @na @done\n\t- b @defer(2020-01-01)"), "- b @defer(2020-01-01)")
+        // A deadline that has passed can't wait.
+        XCTAssertEqual(following(1, "P:\n\t- a @na @done\n\t- b @defer(2099-01-01) @due(2020-01-01)"), "- b @defer(2099-01-01) @due(2020-01-01)")
+        // One that is already a next action still counts, though it has to wait.
+        XCTAssertNil(following(1, "P:\n\t- a @na @done\n\t- b @na @defer(2099-01-01)\n\t- c"))
     }
 
     func testProjectTypes() {
