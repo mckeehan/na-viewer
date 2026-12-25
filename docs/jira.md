@@ -6,27 +6,52 @@
 
 1. Install Atlassian's [acli](https://developer.atlassian.com/cloud/acli/), and sign in with `acli jira auth login`.
 2. In NA Viewer's folder, build the command with `./scripts/build-jira-to-na.sh`.
-3. Create `~/.config/jira-to-na/config.json5` with your settings:
+3. Make a folder for the settings:
+
+   ```bash
+   mkdir -p ~/.config/jira-to-na
+   ```
+
+4. In a text editor, save this as `~/.config/jira-to-na/config.json5`, with your own values:
 
 ```json5
 {
+  // The todo file to fill. Its folder has to exist.
   file: '~/work/jira.na-taskpaper',
+
+  // Your Jira address, used for links
   site: 'https://example.atlassian.net',
+
+  // Which items to copy: here, assigned to me and not done
   jql: 'assignee = currentUser() AND statusCategory != Done',
-  project: 'JIRA Tasks',
-  tags: ['na'],
-  statusTags: { 'In Progress': ['flagged'], 'Blocked': ['waiting'] },
 }
 ```
 
-| Setting | What it is |
+That is all it needs. Lines starting with `//` are notes for you, and you can leave them out. There is more about [the file's format](../tech/jira-to-na.md#the-settings-file) in the technical notes.
+
+### Optional settings
+
+Add any of these before the closing `}`:
+
+```json5
+  // The project in the todo file that new items go to
+  project: 'JIRA Tasks',
+
+  // Tags every new item gets, without the @
+  tags: ['na', 'office'],
+
+  // Extra tags while an item has a certain status in Jira
+  statusTags: {
+    'In Progress': ['flagged'],
+    'Blocked': ['waiting'],
+  },
+```
+
+| Setting | If you leave it out |
 | --- | --- |
-| `file` | The todo file to fill. Its folder has to exist. |
-| `site` | Your Jira address, used for links |
-| `jql` | Which items to copy; see below |
-| `project` | The project in the file that new items go to. "JIRA Tasks" if you leave it out. |
-| `tags` | Tags every new item gets. `na` if you leave it out, so they are next actions. |
-| `statusTags` | Extra tags that depend on an item's status in Jira; see below. Optional. |
+| `project` | New items go to "JIRA Tasks" |
+| `tags` | New items get `na`, which makes them next actions. If you set your own tags, include `na` to keep that. |
+| `statusTags` | The status adds no tags; see [below](#tags-that-follow-the-status) |
 
 ### Choosing the items
 

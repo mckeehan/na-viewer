@@ -9,6 +9,12 @@ Setting it up is in [Import from Jira](../docs/jira.md).
 - If Jira can't be read, nothing is written.
 - `doing` entries aren't finished along with an item; the output says so when one may be running.
 
+## The settings file
+
+`config.json5` is [JSON5](https://json5.org): JSON that also allows `//` comments, names without quotes, text in single quotes, and a comma after the last item. Single quotes help because Jira searches often contain double quotes, such as `status = "In Review"`, which ordinary JSON would need a backslash for.
+
+Ordinary JSON works too, but the file still has to be called `config.json5`, unless you use `--config`. A setting it doesn't know is an error, so a misspelled name doesn't go unnoticed.
+
 ## Running it on a schedule
 
 Save this as `~/Library/LaunchAgents/local.jira-to-na.plist`, with your own paths, to run it every hour:
