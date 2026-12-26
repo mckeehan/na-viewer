@@ -233,18 +233,20 @@ struct AgendaView: View {
         return Button { if library.collapsed.remove(foldKey(id)) == nil { library.collapsed.insert(foldKey(id)) } } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").font(.system(size: fontSize * 0.65, weight: .semibold)).rotationEffect(.degrees(isFolded ? 0 : 90)).frame(width: 12)
-                Text(title).fontWeight(.semibold)
-                if let detail { Text(detail).opacity(0.8) }
+                Text(title).fontWeight(.semibold).foregroundStyle(.primary)
+                if let detail { Text(detail) }
                 if isFolded { HiddenCount(count: count) }
                 Spacer(minLength: 0)
             }
             .font(.system(size: fontSize * 0.85))
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .padding(.leading, 10).padding(.vertical, 5)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .headingBand()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.vertical, 4)
         .accessibilityLabel(title)
         .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
         .accessibilityAddTraits(.isHeader)

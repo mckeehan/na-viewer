@@ -145,7 +145,8 @@ dialog .marks-row { margin-bottom: 14px; }
 dialog #toast { right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 .inside h3 { margin: 4px 0 0; }
-.group-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 14px; text-align: left; font-size: 15px; font-weight: 600; color: var(--dim); }
+.group-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 14px; text-align: left; font-size: 15px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--text) 8%, var(--card)); }
+.group-head i, .group-head small, .group-head .count { color: var(--dim); }
 .group-head i { flex: none; width: 10px; font-style: normal; font-size: 18px; line-height: 1; } .group-head[aria-expanded=true] i { transform: rotate(90deg); }
 .group-head span:not(.count) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .group-head small { margin-left: 6px; font-weight: 400; } .group-head .count { font-weight: 400; }
 .by { display: flex; margin: 10px 14px 6px; padding: 3px; border-radius: 19px; background: var(--line); }

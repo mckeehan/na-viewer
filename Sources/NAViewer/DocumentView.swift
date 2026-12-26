@@ -280,6 +280,8 @@ struct RowView: View {
     @Environment(\.theme) private var theme
 
     private var isClosed: Bool { item.state == .done || item.state == .cancelled }
+    /// A project above its own items, rather than one listed for its date.
+    private var isHeading: Bool { item.type == .project && summary == nil }
     private var isWaitingToStart: Bool { !isClosed && !item.isInProgress && isDeferred }
 
     var body: some View {
@@ -315,9 +317,9 @@ struct RowView: View {
         .opacity(isContext ? 0.5 : 1)
         .padding(.vertical, item.type == .task ? 6 : 3)
         .padding(.trailing, 6)
-        .background(isSelected ? theme.selection : look.background ?? .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isSelected ? theme.selection : look.background ?? (isHeading ? .headingBand : .clear), in: RoundedRectangle(cornerRadius: 6))
         .padding(.leading, 8 + CGFloat(indent) * fontSize * 1.6)
-        .padding(.top, item.type == .project && summary == nil ? fontSize * 0.6 : 0)
+        .padding(.top, isHeading ? fontSize * 0.6 : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { select(true) }
@@ -433,6 +435,8 @@ struct FileHeader: View {
             if isCollapsed { HiddenCount(count: hidden) }
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 4)
+        .headingBand()
         .padding(.leading, 4)
         .padding(.top, 14)
         .contentShape(Rectangle())

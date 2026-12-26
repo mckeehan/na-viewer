@@ -158,6 +158,9 @@ extension Color {
         $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.45, blue: 0, alpha: 1)
     })
 
+    /// Black or white, thinned, so that it suits light and dark themes alike.
+    static let headingBand = Color.primary.opacity(0.08)
+
     init(_ c: StyleColor) { self.init(.sRGB, red: c.red, green: c.green, blue: c.blue, opacity: c.alpha) }
 }
 
@@ -266,6 +269,9 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// Sets a heading apart from the items under it, over the whole width.
+    func headingBand() -> some View { background(Color.headingBand, in: RoundedRectangle(cornerRadius: 6)) }
+
     func themed(_ theme: Theme) -> some View {
         foregroundStyle(theme.text, theme.secondary, theme.secondary.opacity(0.6))
             .background(theme.sidebar ?? .clear)
