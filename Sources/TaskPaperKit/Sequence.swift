@@ -3,14 +3,21 @@ import Foundation
 /// How a project's actions relate, in the words of an OmniFocus export's `@projecttype`.
 enum ProjectType: String { case sequential, parallel, singleaction }
 
+extension Item {
+    var projectType: ProjectType? { tag("projecttype")?.value.flatMap { ProjectType(rawValue: $0.lowercased()) } }
+}
+
 extension Outline {
     /// The task to make the next action now that this one is closed. Nil when its project still has a next action, or the order of its tasks doesn't matter.
+    /// A task with a `@projecttype` of its own counts as the project of what is in it.
     ///
     /// Subtasks come before the task they belong to. After the last task, it is the first one passed over. What is put off until later is skipped.
     public func following(_ id: Int, now: Date = Date()) -> Item? {
         let closed = items[id]
         guard closed.type == .task, closed.state == .done || closed.state == .cancelled, holder(of: id) == nil, let project = project(containing: id) else { return nil }
-        let type = project.tag("projecttype")?.value.flatMap { ProjectType(rawValue: $0.lowercased()) }
+        let group = ancestors(of: id).map { items[$0] }.first { $0.type == .task && $0.projectType != nil } ?? project
+        guard group.type == .project || group.state == .open || group.state == .inProgress else { return nil }
+        let type = group.projectType
         guard type == .sequential || (type == nil && closed.tag("na") != nil) else { return nil }
 
         var order: [Int] = []
@@ -22,7 +29,7 @@ extension Outline {
             items[i].children.forEach(visit)
             order.append(i)
         }
-        project.children.forEach(visit)
+        group.children.forEach(visit)
         // A closed task inside another closed one is not in the order; nothing follows it.
         guard let at = order.firstIndex(of: id) else { return nil }
         let open = order[(at + 1)...] + order[..<at]

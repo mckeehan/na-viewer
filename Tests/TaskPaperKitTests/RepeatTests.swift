@@ -79,6 +79,19 @@ final class RepeatTests: XCTestCase {
         """)
     }
 
+    func testSequentialStepsBeginAgainAtTheFirst() throws {
+        func next(_ steps: String, type: String = "sequential") throws -> [String] {
+            let source = "P:\n\t- g @na @repeat(every month) @projecttype(\(type))\n" + steps
+            return try finish(source, 1).components(separatedBy: "\n").suffix(steps.components(separatedBy: "\n").count)
+        }
+        // Whether the finished ones kept @na, or never had it moved to them.
+        XCTAssertEqual(try next("\t\t- a @na @done\n\t\t- b @na @done"), ["\t\t- a @na", "\t\t- b"])
+        XCTAssertEqual(try next("\t\t- a @done\n\t\t- b @na @done"), ["\t\t- a @na", "\t\t- b"])
+        XCTAssertEqual(try next("\t\t- a\n\t\t\t- a1\n\t\t- b @na\n\t\t\t- b1 @na"), ["\t\t- a", "\t\t\t- a1 @na", "\t\t- b", "\t\t\t- b1"])
+        XCTAssertEqual(try next("\t\t- a\n\t\t- b"), ["\t\t- a", "\t\t- b"])
+        XCTAssertEqual(try next("\t\t- a @na\n\t\t- b @na", type: "parallel"), ["\t\t- a @na", "\t\t- b @na"])
+    }
+
     func testSelectionStaysOnTheFinishedItem() throws {
         let source = "- a\n- x @repeat(daily)\n\tnote"
         let o = Outline(source)

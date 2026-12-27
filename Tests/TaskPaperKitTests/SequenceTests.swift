@@ -49,6 +49,16 @@ final class SequenceTests: XCTestCase {
         XCTAssertEqual(following(1, "P: @projecttype(sequential)\n\t- a @done\n\t- b"), "- b")
     }
 
+    /// A task can have steps in order too, whatever the project is.
+    func testATaskWithAProjectType() {
+        let text = "P: @projecttype(singleaction)\n\t- g @na @projecttype(sequential)\n\t\t- a @na @done\n\t\t- b\n\t- z @na"
+        XCTAssertEqual(following(2, text), "- b")
+        XCTAssertNil(following(2, text.replacingOccurrences(of: "- b", with: "- b @na")))
+        XCTAssertNil(following(3, text.replacingOccurrences(of: "- b", with: "- b @done"))) // only the task itself is left
+        XCTAssertNil(following(2, text.replacingOccurrences(of: "- g", with: "- g @done")))
+        XCTAssertNil(following(2, text.replacingOccurrences(of: "sequential", with: "parallel").replacingOccurrences(of: "singleaction", with: "sequential")))
+    }
+
     /// A repeating action's next occurrence keeps its place in line.
     func testRepeats() throws {
         let text = "P:\n\t- a @na @repeat(every week) @due(2026-12-23)\n\t- b"

@@ -185,11 +185,25 @@ extension Edit {
             }
         }
 
+        // The steps of something sequential begin again at the first.
+        var waits = Set<Int>(), starts = Set<Int>()
+        for id in [item.id] + outline.descendants(of: item.id) where outline.items[id].projectType == .sequential && !waits.contains(id) {
+            let steps = outline.items[id].children.filter { outline.items[$0].type == .task && !skipped.contains($0) }
+            let tagged = Set(outline.descendants(of: id).filter { outline.items[$0].tag("na") != nil })
+            guard var first = steps.first, !tagged.isEmpty else { continue }
+            for step in steps.dropFirst() { waits.formUnion([step] + outline.descendants(of: step)) }
+            guard tagged.isDisjoint(with: [first] + outline.descendants(of: first)) else { continue }
+            // Subtasks come before the task they belong to.
+            while let child = outline.items[first].children.first(where: { outline.items[$0].type == .task && !skipped.contains($0) }) { first = child }
+            starts.insert(first)
+        }
+
         let status: Set = ["done", "cancelled", "canceled", "started", "doing", "waiting", "hold", "blocked", "maybe", "someday", "today"]
         var copy = (item.id...end).filter { !skipped.contains($0) }.map { id -> String in
             let old = outline.items[id]
             guard old.type == .task else { return before[id] }
-            var line = removing(status, from: old, line: before[id])
+            var line = removing(waits.contains(id) ? status.union(["na"]) : status, from: old, line: before[id])
+            if starts.contains(id) { line = appending("@na", to: line) }
             let due = id == item.id ? next.due : old.due.map(next.shift)
             let deferred = id == item.id ? next.deferred : old.deferred.map(next.shift)
             if let deferred { line = setting("defer", deferred, like: old, in: line) }

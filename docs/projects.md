@@ -28,6 +28,8 @@ This is up to a tag on the project. Select the project, and type the tag in the 
 | `projecttype(parallel)` | Never suggests one, as the order doesn't matter |
 | `projecttype(singleaction)` | Never suggests one, for lists of unrelated actions |
 
+A task with steps can have one of these tags too, and then it counts as a project of its own. For example, "Change the filter" can be `projecttype(sequential)` with the steps "Buy a filter" and "Put it in", in a project of unrelated actions. If such a task [repeats](dates.md#repeats), only its first step is tagged `@na` the next time.
+
 In the file, the project's line is then `Trip to the Coast: @projecttype(sequential)`. Projects exported from OmniFocus have these tags already.
 
 **Be careful with other tags on a project.** If a tag's value has a space in it, as in `@review(every 2 weeks)`, `na` no longer sees that line as a project, and lists its actions under the project above. The tags in this table are safe. To set a review schedule, a hold or a date, use the controls in the project's details, which avoid the problem.
