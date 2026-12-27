@@ -1,5 +1,3 @@
 .build/
 dist/
 .DS_Store
-# Old scripts, one with a Jira token in it
-extras/
