@@ -11,3 +11,4 @@ For how to use the app, see [docs](../docs/README.md).
 - [Themes](themes.md)
 - [Web app and API](web-api.md)
 - [jira-to-na](jira-to-na.md)
+- [zsh plugin](zsh.md)

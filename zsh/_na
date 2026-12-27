@@ -1,0 +1,218 @@
+#compdef na na-all na-next na-find na-start na-update na-finish na-archive na-saved na-show na-help
+# Completes na's commands and options, and your projects, tags, todo files, saved searches and plugins.
+# Also for the functions na-all, na-next, na-find, na-start, na-update, na-finish, na-archive, na-saved, na-show and na-help in na.plugin.zsh.
+# Commands and options are read from `na --help` each time, so they follow the installed version.
+
+# The commands in a help text on stdin, with their other names, as name:description.
+_na_read_commands() {
+  local line rest name isIn=0
+  while IFS= read -r line; do
+    if [[ $line == Commands:* ]]; then isIn=1
+    elif [[ -z $line ]]; then isIn=0
+    elif (( isIn )) && [[ $line =~ '^  ([a-z][a-z-]*) +(.*)$' ]]; then
+      name=$match[1] rest=$match[2]
+      print -r -- "$name:${rest%% \[aliases:*}"
+      if [[ $rest =~ '\[alias(es)?: ([^]]*)\]' ]]; then
+        for name in ${(s:, :)match[2]}; do print -r -- "$name:${rest%% \[aliases:*}"; done
+      fi
+    fi
+  done
+}
+
+# The options in a help text on stdin, as _arguments wants them.
+_na_read_options() {
+  local line flags value text action name names
+  while IFS= read -r line; do
+    [[ $line =~ '^ +(-[A-Za-z](, --[A-Za-z_-]+)?|--[A-Za-z_-]+)( (\[?<[^>]*>[].]*))?( +(.*))?$' ]] || continue
+    flags=$match[1] value=$match[4] text=$match[6]
+    names=(${(s:, :)flags})
+    if [[ $text =~ '\[alias(es)?: ([^]]*)\]' ]]; then names+=(--${^${(s:, :)match[2]}}); fi
+    text=${text%% \[(aliases|default)*}
+    text=${${${text//\\/}//\[/(}//\]/)}
+    action=''
+    if [[ -n $value ]]; then
+      case ${${value#*\<}%%\>*} in
+        PROJECT) action=':project:_na_projects' ;;
+        TAG) action=':tag:_na_tags' ;;
+        TODO) action=':todo file:_na_todos' ;;
+        FILE|PATH|GLOBAL_FILE) action=':file:_files' ;;
+        NAME) action=':plugin:_na_plugins' ;;
+        POSITION|ADD_AT) action=':position:(start end)' ;;
+        TYPE) action=':format:(json yaml csv text)' ;;
+        PRIO|PRIORITY) action=':priority:(1 2 3 4 5 h m l)' ;;
+        CWD_AS) action=':use as:(project tag none)' ;;
+        EDITOR) action=':editor:_command_names -e' ;;
+        *) action=":${(L)${value#*\<}%%\>*}: " ;;
+      esac
+    fi
+    for name in $names; do
+      # Those that take several values can be given again; the others leave once used.
+      if [[ $value == *...* ]]; then print -rn -- '*'; else print -rn -- "($names)"; fi
+      print -rn -- $name
+      if [[ -n $value ]]; then [[ $name == --* ]] && print -rn -- '=' || print -rn -- '+'; fi
+      print -r -- "[$text]$action"
+    done
+  done
+}
+
+_na_projects() {
+  local -aU names=(${${(f)"$(command na projects 2>/dev/null)"}##*:})
+  _wanted projects expl project compadd -M 'm:{a-zA-Z}={A-Za-z}' -a names
+}
+
+_na_todos() {
+  local -aU names=(${${(f)"$(command na todos 2>/dev/null)"}:t:r})
+  _wanted todos expl 'todo file' compadd -M 'm:{a-zA-Z}={A-Za-z}' -a names
+}
+
+# Those in the todo files here, or in all the known ones.
+_na_tags() {
+  local -a reply files
+  _na_files
+  files=($reply)
+  (( $#files )) || files=(${^${(f)"$(command na todos 2>/dev/null)"}}(N))
+  local -aU names
+  (( $#files )) && names=(${(f)"$(command grep -ohE '(^|[[:space:]])@[[:alpha:]][[:alnum:]_-]*' -- $files 2>/dev/null | command tr -d ' \t')"})
+  # Saved searches in a file look like tags.
+  names=(${names:#@search})
+  _wanted tags expl tag compadd -M 'm:{a-zA-Z}={A-Za-z}' -a names
+}
+
+_na_saved() {
+  local -a names=(${(f)"$(command na saved list 2>/dev/null)"})
+  _wanted searches expl 'saved search' compadd -a names
+}
+
+_na_plugins() {
+  local -a names=(${${(f)"$(command na plugin list 2>/dev/null)"}%% \(*})
+  _wanted plugins expl plugin compadd -a names
+}
+
+_na_command() {
+  local curcontext=$curcontext expl cmd='' sub='' i
+  local -a specs found match mbegin mend help
+
+  # Finds the command, past the options before it and their values.
+  for (( i = 2; i < CURRENT; i++ )); do
+    case $words[i] in
+      -e|--extension|--ext|-g|--global-file|-t|--na_tag|--add_at|-d|--depth|--template|--cwd_as) (( i++ )) ;;
+      -*) ;;
+      *) cmd=$words[i]; break ;;
+    esac
+  done
+
+  if [[ -z $cmd ]]; then
+    specs=(${(f)"$(command na --help 2>/dev/null | _na_read_options)"})
+    _arguments -s $specs '1:command:->commands' && return
+    [[ $state == commands ]] || return 1
+    found=(${(f)"$(command na --help 2>/dev/null | _na_read_commands)"})
+    _describe -t commands command found
+    return
+  fi
+
+  # From here on, as if the line began with the command.
+  words=("${(@)words[i,-1]}")
+  (( CURRENT -= i - 1 ))
+  help=($cmd)
+
+  case $cmd in
+    saved) found=('run:Run a saved search' 'list:List the saved searches' 'delete:Delete a saved search') ;;
+    plugin|prompt) found=(${(f)"$(command na $cmd --help 2>/dev/null | _na_read_commands)"}) ;;
+    help) found=(${(f)"$(command na --help 2>/dev/null | _na_read_commands)"}) ;;
+  esac
+  if (( $#found )); then
+    if (( CURRENT == 2 )); then
+      _describe -t commands "$cmd command" found
+      return
+    fi
+    [[ $cmd == help ]] && return 1
+    sub=$words[2]
+    help+=($sub)
+    shift words
+    (( CURRENT-- ))
+  fi
+
+  specs=(${(f)"$(command na $help --help 2>/dev/null | _na_read_options)"})
+  case $cmd:$sub in
+    saved:(run|delete)) specs+=('1:saved search:_na_saved') ;;
+    plugin:(run|enable|disable|edit)) specs+=('1:plugin:_na_plugins' '*:query: ') ;;
+    todos:) specs+=('*:todo file:_na_todos') ;;
+    (next|show|find|grep|search|tagged|add|update|edit|complete|finish|archive|completed|finished|restore|unfinish|move|tag):) specs+=('*:text or @tag:_na_tags') ;;
+  esac
+  _arguments -s $specs $extra
+}
+
+# The number of an action with this tag, or of any open one without a tag, as `na next` shows it, then its todo file. It is left out when there is only one here.
+_na_numbered() {
+  local tag=$1 expl
+  local -a reply files found match mbegin mend
+  _na_files
+  files=($reply)
+  if (( CURRENT == 3 )); then
+    _wanted files expl 'todo file' compadd -a files
+    return
+  fi
+  (( CURRENT == 2 )) || return 1
+  [[ -n $words[3] ]] && files=(${(Q)words[3]})
+  if (( $#files != 1 )); then
+    _message "number: $#files todo files here"
+    return 1
+  fi
+  local line text n=0 today=$(date +%F)
+  while IFS= read -r line; do
+    # na next counts lines from 0.
+    if [[ $line =~ '^[[:space:]]*- (.*)$' ]]; then
+      text=$match[1]
+      if [[ ( -z $tag || "$text " == *[[:space:]]@(${~tag})[[:space:]\(]* ) && "$text " != *[[:space:]]@(done|cancelled|projecttype)[[:space:]\(]* ]]; then
+        # Those already started, or deferred to a later day, can be finished but aren't offered to start.
+        [[ $tag == na && "$text" == *@(started|doing)\(* ]] && { (( n++ )); continue }
+        [[ $tag == na && $text =~ '@defer\(([0-9]{4}-[0-9]{2}-[0-9]{2})' && $match[1] > $today ]] || found+=("$n:${text//\\/}")
+      fi
+    fi
+    (( n++ ))
+  done < $files[1]
+  _describe -V -t actions action found
+}
+
+_na() {
+  case $service in
+    na-start) _na_numbered na ;;
+    na-finish) _na_numbered 'doing|started' ;;
+    na-show) _na_numbered '' ;;
+    na-help)
+      local expl
+      local -a names=(${${(k)functions[(I)na-*]}#na-})
+      _arguments '1:function:compadd -a names'
+      ;;
+    na-archive)
+      _arguments '(-n --preview)'{-n,--preview}'[only show what would move]' '(-a --all)'{-a,--all}'[do every todo file na knows]'
+      ;;
+    na-saved)
+      words=(na saved run "${(@)words[2,-1]}")
+      (( CURRENT += 2 ))
+      _na_command
+      ;;
+    na-all|na-next)
+      # They pass what they are given on to na next.
+      words=(na next "${(@)words[2,-1]}")
+      (( CURRENT++ ))
+      _na_command
+      ;;
+    na-find)
+      # It passes what it is given on to na find, except for --all.
+      local -a extra=('(--all)--all[Look in every todo file na knows]')
+      words=(na find "${(@)words[2,-1]}")
+      (( CURRENT++ ))
+      _na_command
+      ;;
+    na-update)
+      # It passes what it is given on to na update.
+      words=(na update "${(@)words[2,-1]}")
+      (( CURRENT++ ))
+      _na_command
+      ;;
+    *) _na_command ;;
+  esac
+}
+
+_na "$@"

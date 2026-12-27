@@ -17,6 +17,7 @@ A Mac app for the todo files you keep with [na](https://github.com/ttscoff/na).
 - **[Time log](docs/doing.md)**: starting an action starts an entry in [doing](https://github.com/ttscoff/doing)
 - **[Phone and iPad](docs/phone.md)**: a web app that also works offline
 - **[Markdown](docs/markdown.md)** and **[Jira](docs/jira.md)**: fetch lists from another computer, and import your Jira items
+- **[zsh plugin](docs/zsh.md)**: shortcuts for `na` in your terminal, with or without the app
 - **[Themes](docs/themes.md)**: built in, your own, or TaskPaper's
 
 ![A task list with an action's details](docs/images/todos.png)

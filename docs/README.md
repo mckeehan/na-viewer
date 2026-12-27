@@ -21,6 +21,10 @@ New here? Start with [Getting started](getting-started.md), then try things out 
 - [Working with doing](doing.md): log what you work on
 - [Themes](themes.md)
 
+**In the terminal**
+
+- [na in your shell](zsh.md): zsh shortcuts for next actions, starting and finishing
+
 **Beyond this Mac**
 
 - [NA Viewer on your phone or iPad](phone.md)
