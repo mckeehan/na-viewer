@@ -21,19 +21,46 @@ enum Doing {
     /// Ends the entry without recording any time.
     static func cancel(_ id: String, for file: URL) async -> Bool { await run(file, "cancel", "--unfinished", "--search", DoingLink.note(id)) }
 
-    /// The log entries linked to an id, from every section. Nil when `doing` can't be run or its answer can't be read.
+    /// The log entries linked to an id, from every section and from rotated files. Nil when `doing` can't be run or its answer can't be read.
     static func entries(_ id: String, for file: URL) async -> [DoingEntry]? {
-        guard let output = await output(file, ["search", "--exact", "--output", "json", DoingLink.note(id)]) else { return nil }
-        return try? DoingEntry.parse(output, linkedTo: id)
+        await entries(file, ["search", "--exact", "--output", "json", DoingLink.note(id)], linkedTo: id) { RotatedLog.files(of: $0, linkedTo: id) }
     }
 
-    /// Everything logged on a day, from every section. Read in the home folder, so no todo file's own settings apply.
+    /// Everything logged on a day, from every section and from rotated files. Read in the home folder, so no todo file's own settings apply.
     static func entries(on day: Date) async -> [DoingEntry]? {
         let date = Calendar.current.dateComponents([.year, .month, .day], from: day)
         let text = String(format: "%04d-%02d-%02d", date.year ?? 0, date.month ?? 0, date.day ?? 0)
-        guard let output = await output(FileManager.default.homeDirectoryForCurrentUser.appending(path: ".doingrc"), ["on", "--output", "json", text]) else { return nil }
-        return try? DoingEntry.parse(output)
+        return await entries(FileManager.default.homeDirectoryForCurrentUser.appending(path: ".doingrc"), ["on", "--output", "json", text]) { RotatedLog.files(of: $0, on: text) }
     }
+
+    /// Asks the current log and the rotated files that `rotated` picks.
+    private static func entries(_ file: URL, _ arguments: [String], linkedTo id: String? = nil, rotated: (URL) -> [URL]) async -> [DoingEntry]? {
+        async let current = output(file, arguments)
+        let log = await logs.log(for: file)
+        guard let first = await current, var all = try? DoingEntry.parse(first, linkedTo: id) else { return nil }
+        for old in log.map(rotated) ?? [] {
+            guard let more = await output(file, ["--doing_file", old.path] + arguments), let found = try? DoingEntry.parse(more, linkedTo: id) else { return nil }
+            all += found.filter { !all.contains($0) }
+        }
+        return all.sorted { $0.start < $1.start }
+    }
+
+    /// Where the log is for each folder. Asking takes `doing` most of a second, so the answer is kept for a while.
+    private actor Logs {
+        private var known: [URL: (log: URL, read: Date)] = [:]
+
+        func log(for file: URL) async -> URL? {
+            let folder = file.deletingLastPathComponent()
+            if let kept = known[folder], Date().timeIntervalSince(kept.read) < 600 { return kept.log }
+            guard let data = await output(file, ["config", "get", "--output", "raw", "doing_file"]) else { return nil }
+            let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !path.isEmpty else { return nil }
+            let log = URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: folder).absoluteURL
+            known[folder] = (log, Date())
+            return log
+        }
+    }
+    private static let logs = Logs()
 
     private static func run(_ file: URL, _ arguments: String...) async -> Bool { await output(file, arguments) != nil }
 

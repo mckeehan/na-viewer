@@ -24,6 +24,12 @@ While an action is started, and after you finish it, it has a `@doing(…)` tag 
 - **An action's details** show the log entry from when you last started it. Entries from before a pause stay in your log, but aren't listed there.
 - **[Agenda](agenda.md#doing)** shows everything you logged on a day, whether it came from NA Viewer or not.
 
+## If you rotate your log
+
+`doing rotate` keeps your log short by moving entries to dated files, such as `what_was_i_doing_2026-12-20.md`. NA Viewer looks in those too, so details and Agenda still show the older entries. Leave the files where `doing` puts them, beside your log.
+
+Finish or pause what you are working on before you rotate. `doing` moves a running entry as well, and finishing the action later won't stop its clock.
+
 ## Settings per folder
 
 If a todo file's folder has its own `.doingrc`, it is used for that file's actions.

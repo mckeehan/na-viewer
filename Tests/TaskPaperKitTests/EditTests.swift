@@ -164,6 +164,24 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(try DoingEntry.parse(Data(#"{"section":"","items":[],"timers":""}"#.utf8), linkedTo: "x"), [])
     }
 
+    func testRotatedLogs() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (name, text) in [
+            "log.md": "Currently:\n\t- 2026-12-14 09:00 | Now\n\t\tna:ab12",
+            "log_2026-12-20.md": "Work:\n\t- 2026-12-14 09:00 | B\n\t\tna:ab12",
+            "log_2026-12-13.md": "Work:\n\t- 2026-12-12 09:00 | A, not 2026-12-14\n\t\tna:ab12",
+            "log_2026-12-06.md": "Work:\n\t- 2026-12-05 09:00 | Other\n\t\tna:cd34",
+            "log_old.md": "- 2026-12-14 09:00 | C\nna:ab12", "log_2026-12-20.md~": "- 2026-12-14 09:00 | C\nna:ab12", "other_2026-12-20.md": "- 2026-12-14 09:00 | C\nna:ab12",
+        ] { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        let log = folder.appending(path: "log.md")
+        XCTAssertEqual(RotatedLog.files(of: log, linkedTo: "ab12").map(\.lastPathComponent), ["log_2026-12-13.md", "log_2026-12-20.md"])
+        XCTAssertEqual(RotatedLog.files(of: log, on: "2026-12-14").map(\.lastPathComponent), ["log_2026-12-20.md"])
+        XCTAssertEqual(RotatedLog.files(of: log, on: "2026-12-21"), [])
+        XCTAssertEqual(RotatedLog.files(of: folder.appending(path: "gone/log.md"), linkedTo: "ab12"), [])
+    }
+
     func testDoingEntriesOfADay() throws {
         let json = #"{"items":[{"date":"2026-12-24 12:16:00 -0500","end_date":"","title":"Shop @x","section":"Travel","note":"Big store\n[details](<https://e.com/a%2Fb.md>)"},{"date":"2026-12-24 08:11:00 -0500","end_date":"","title":"Fix it","section":"Currently","note":"na:0123abcd\nna: see below"},{"date":"2026-12-24 09:00:00 -0500","end_date":"","title":"Plain","section":"Currently"}]}"#
         let entries = try DoingEntry.parse(Data(json.utf8))
