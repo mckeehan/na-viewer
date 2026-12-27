@@ -59,6 +59,14 @@ final class SequenceTests: XCTestCase {
         XCTAssertNil(following(2, text.replacingOccurrences(of: "sequential", with: "parallel").replacingOccurrences(of: "singleaction", with: "sequential")))
     }
 
+    func testStepsAreDone() {
+        func done(_ text: String) -> Bool { Outline("- g\n" + text).stepsAreDone(of: 0) }
+        XCTAssertTrue(done("\tnote\n\t- a @done\n\t\t- a1\n\t- b @cancelled"))
+        XCTAssertFalse(done("\t- a @done\n\t- b @waiting"))
+        XCTAssertFalse(done("\t- a\n\t\t- a1 @done"))
+        XCTAssertFalse(done("\tnote"))
+    }
+
     /// A repeating action's next occurrence keeps its place in line.
     func testRepeats() throws {
         let text = "P:\n\t- a @na @repeat(every week) @due(2026-12-23)\n\t- b"

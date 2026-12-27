@@ -8,6 +8,12 @@ extension Item {
 }
 
 extension Outline {
+    /// Whether a task has steps, and none is left to do. What is inside a closed one went with it.
+    public func stepsAreDone(of id: Int) -> Bool {
+        let steps = items[id].children.map { items[$0] }.filter { $0.type == .task }
+        return !steps.isEmpty && steps.allSatisfy { $0.state == .done || $0.state == .cancelled }
+    }
+
     /// The task to make the next action now that this one is closed. Nil when its project still has a next action, or the order of its tasks doesn't matter.
     /// A task with a `@projecttype` of its own counts as the project of what is in it.
     ///

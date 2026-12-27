@@ -26,6 +26,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>local.na-viewer.search</string>
 <key>CFBundleURLSchemes</key><array><string>naviewer-search</string></array>
+</dict><dict>
+<key>CFBundleURLName</key><string>local.na-viewer.item</string>
+<key>CFBundleURLSchemes</key><array><string>naviewer</string></array>
 </dict></array>
 </dict></plist>
 PLIST

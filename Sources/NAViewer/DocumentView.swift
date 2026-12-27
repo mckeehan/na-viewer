@@ -77,8 +77,11 @@ struct DocumentView: View {
 
     /// Each screen folds on its own, so closing a project in Todos doesn't hide what is due in Today.
     private func foldKey(_ file: TodoFile, _ project: Int? = nil) -> String {
-        let screen = view.map { $0.id.hasPrefix("tag:") ? "tags" : $0.id } ?? "todos"
-        return [screen, file.url.path, project.map(file.outline.path(of:)) ?? ""].joined(separator: "\n")
+        Self.foldKey(view.map { $0.id.hasPrefix("tag:") ? "tags" : $0.id } ?? "todos", file, project)
+    }
+
+    static func foldKey(_ screen: String, _ file: TodoFile, _ project: Int?) -> String {
+        [screen, file.url.path, project.map(file.outline.path(of:)) ?? ""].joined(separator: "\n")
     }
 
     private func toggle(_ key: String) {
@@ -92,7 +95,8 @@ struct DocumentView: View {
         VStack(spacing: 0) {
             searchBar(results)
             Divider()
-            ScrollView {
+            if view == nil { FinishBar(library: library) }
+            ScrollViewReader { scroller in ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(results.sections) { section in
                         if isAll {
@@ -119,6 +123,12 @@ struct DocumentView: View {
                 .padding(.vertical, 14)
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: library.opened?.id, initial: true) {
+                guard view == nil, let opened = library.opened, let (file, item) = library.find(opened) else { return }
+                // Once its rows are there.
+                DispatchQueue.main.async { scroller.scrollTo("\(item.id):\(file.url.path)", anchor: UnitPoint(x: 0, y: 0.15)) }
+            }
             }
             .background(theme.background)
             .overlay {
@@ -152,7 +162,7 @@ struct DocumentView: View {
         }
         .focusedSceneValue(\.moveItem, MoveItem(up: mover(-1, results), down: mover(1, results)))
         // Links activated through accessibility skip the openURL action above and arrive here from the system.
-        .onOpenURL { if let q = TagLink.query(from: $0) { query = q } }
+        .onOpenURL { if $0.scheme == TagLink.scheme, let q = TagLink.query(from: $0) { query = q } }
     }
 
     /// A note belongs to the item above it, so clicking one selects that item.

@@ -32,6 +32,8 @@ final class Library {
     var error: String?
     /// A dialog a row, a menu or a panel has asked for.
     var request: Request?
+    /// What a link opened, until it is finished or left as it is.
+    var opened: Selection?
     private var timer: Timer?
 
     /// True while waiting for `doing`, which takes about a second.
@@ -61,6 +63,12 @@ final class Library {
         guard let change = lastChange, let next = change.following, let file = files.first(where: { $0.url == change.files[0].url }),
               file.outline.items.indices.contains(next.id), file.outline.items[next.id].text == next.text else { return nil }
         return (file, next)
+    }
+
+    /// The task a link opened, while all that is left is to finish it.
+    var finishable: (file: TodoFile, item: Item)? {
+        guard let opened, let (file, item) = find(opened), item.type == .task, item.state == .open || item.isInProgress, file.outline.stepsAreDone(of: item.id) else { return nil }
+        return (file, item)
     }
 
     /// na records each todo file it has seen here, one path per line.

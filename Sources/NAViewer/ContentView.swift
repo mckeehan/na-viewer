@@ -111,13 +111,15 @@ struct ContentView: View {
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
             if !isAll, files.isEmpty, view == nil, !isReview, !isAgenda { selectedFile = Self.allFiles }
-            selection = selection.compactMap { old in
+            @MainActor func followed(_ old: Selection) -> Selection? {
                 library.find(old).map { file, item in
                     var new = old
                     new.ref = ItemRef(item, in: file.outline)
                     return new
                 }
             }
+            selection = selection.compactMap(followed)
+            if let opened = library.opened { library.opened = followed(opened) }
         }
         .onChange(of: selectedView) { selection = []; reviewing = nil; agendaDay = nil }
         .onChange(of: selectedFile) { selection = []; focus = nil; query = isAll ? Filters.next : "" }
@@ -136,6 +138,7 @@ struct ContentView: View {
             reminders.opened = nil
             show(info)
         }
+        .onOpenURL { url in if let link = ItemLink(url) { open(link) } }
         .onAppear {
             // What the agenda has replaced.
             if selectedView == "forecast" { selectedView = AgendaView.id }
@@ -153,6 +156,24 @@ struct ContentView: View {
               let item = file.outline.items.first(where: { $0.text == text }) else { return }
         // Changing the view clears the selection first.
         DispatchQueue.main.async { selection = [Selection(file: file.url, ref: ItemRef(item, in: file.outline))] }
+    }
+
+    /// Shows an item in its own project, with everything in it, whatever was on screen.
+    private func open(_ link: ItemLink) {
+        // na may have changed the file just before.
+        library.refresh()
+        guard let (file, item) = link.find(in: library) else { return }
+        (selectedView, selectedFile) = (Self.todos, file.url.path)
+        let outline = file.outline
+        for id in outline.ancestors(of: item.id) { library.collapsed.remove(DocumentView.foldKey("todos", file, id)) }
+        // Changing the view and the file clears these first.
+        DispatchQueue.main.async {
+            query = ""
+            focus = outline.project(containing: item.id).map { outline.path(of: $0.id) }
+            let this = Selection(file: file.url, ref: ItemRef(item, in: outline))
+            selection = [this]
+            library.opened = this
+        }
     }
 
     private func document(_ view: ActionView) -> some View {

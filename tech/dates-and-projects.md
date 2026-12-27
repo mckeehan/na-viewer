@@ -30,7 +30,19 @@ na takes no notice of any of this, so `na next` still lists these actions.
 
 Finishing or cancelling a project's last `@na` action suggests the next open one in the list, subtasks before the task they belong to, skipping those waiting, maybe or deferred. With `@projecttype(sequential)`, the finished action needn't have had `@na`. Nothing is suggested for items finished outside the app, but Review flags their project.
 
+A task with a `@projecttype` of its own counts as the project of its subtasks. When a sequential one repeats, only the first step of the next one keeps `@na`.
+
 In files that never use `@na`, Review counts whatever can be done now.
+
+### Opening an item from a script
+
+A link shows an item in its project, selected and with its details:
+
+```text
+naviewer://item?file=/Users/me/Home.taskpaper&line=12&text=-%20Change%20the%20filter%20%40repeat(monthly)
+```
+
+`text` is the whole line without its indentation, and `line` its number counted from 0, to tell equal lines apart. Everything has to be percent-encoded, spaces as `%20`. If all the item's subtasks are finished, a bar offers to finish it too, which also makes the next one if it repeats. It is offered again if a step is added and finished later, until **Not Yet** is clicked. A link never changes a file by itself, as any web page can open one, and it only works for todo files `na` knows.
 
 ## Agenda
 
