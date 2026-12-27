@@ -85,12 +85,12 @@ struct ContentView: View {
             if selection.count > 1 {
                 ColumnDivider(width: $detailsWidth, range: 250...460, resizesRight: true)
                 SeveralPanel(library: library, selections: selection) { selection = [] }
-                    .frame(width: detailsWidth)
+                    .panelWidth(detailsWidth)
             } else if let one = selection.first, let found = library.find(one) {
                 ColumnDivider(width: $detailsWidth, range: 250...460, resizesRight: true)
                 DetailsPanel(library: library, selection: one, file: found.file, item: found.item) { selection = [] }
                     .id(one.id)
-                    .frame(width: detailsWidth)
+                    .panelWidth(detailsWidth)
             }
         }
         .navigationTitle(title)
@@ -185,7 +185,7 @@ struct ContentView: View {
     @ViewBuilder private var tags: some View {
         if let view, let tag {
             TagList(library: library, selection: Binding(get: { tag }, set: { storedTag = $0 }), includeFinished: $includeFinished)
-                .frame(width: tagListWidth)
+                .panelWidth(tagListWidth)
             ColumnDivider(width: $tagListWidth, range: 160...320)
             document(view)
         } else {
@@ -204,7 +204,7 @@ struct ContentView: View {
                     .scrollContentBackground(.hidden)
             }
             .background(SidebarBackground())
-            .frame(width: filterListWidth)
+            .panelWidth(filterListWidth)
             ColumnDivider(width: $filterListWidth, range: 170...340)
             Group {
                 if files.isEmpty {
@@ -226,6 +226,7 @@ struct ColumnDivider: View {
     let range: ClosedRange<Double>
     var resizesRight = false
     @State private var start: Double?
+    @Environment(\.textScale) private var scale
 
     var body: some View {
         Divider()
@@ -236,7 +237,7 @@ struct ColumnDivider: View {
                         .onChanged { drag in
                             let from = start ?? width
                             start = from
-                            width = min(max(from + (resizesRight ? -1 : 1) * drag.translation.width, range.lowerBound), range.upperBound)
+                            width = min(max(from + (resizesRight ? -1 : 1) * drag.translation.width / TextSize.panels(scale), range.lowerBound), range.upperBound)
                         }
                         .onEnded { _ in start = nil })
             }
@@ -250,15 +251,19 @@ struct FilePicker: View {
     @Binding var selection: String
 
     var body: some View {
-        Picker("Todo File", selection: $selection) {
+        ScaledPicker(title: "Todo File", selection: $selection, current: current) {
             Text(label("All Files", library.files.reduce(0) { $0 + $1.openActions(now: library.now) })).tag(ContentView.allFiles)
             Divider()
             ForEach(library.files) { file in Text(label(name(file), file.openActions(now: library.now))).tag(file.url.path) }
         }
-        .labelsHidden()
         .controlSize(.large)
         .frame(maxWidth: .infinity)
         .help("Todo file, with its open next actions")
+    }
+
+    private var current: String {
+        library.files.first { $0.url.path == selection }.map { label(name($0), $0.openActions(now: library.now)) }
+            ?? label("All Files", library.files.reduce(0) { $0 + $1.openActions(now: library.now) })
     }
 
     private func label(_ name: String, _ count: Int) -> String { count > 0 ? "\(name) (\(count))" : name }
@@ -288,7 +293,7 @@ struct AddActionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("New Action").font(.headline)
+            Text("New Action").textFont(.headline)
             Form {
                 TextField("Action", text: $text, prompt: Text("What to do, with any @tags"))
                 if files.count > 1 {
@@ -308,7 +313,7 @@ struct AddActionSheet: View {
                 if let due { Toggle("Due \(due.formatted(.dateTime.weekday(.wide).month().day()))", isOn: $isDue) }
             }
             HStack {
-                Text("@na is added for you.").font(.caption).foregroundStyle(.secondary)
+                Text("@na is added for you.").textFont(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add", action: add).keyboardShortcut(.defaultAction)
@@ -387,11 +392,12 @@ struct FilterList: View {
 
     var body: some View {
         List(selection: selection) {
-            Label("Everything", systemImage: "house").tag(Row.home)
+            Label("Everything", systemImage: "house").listRowFont().tag(Row.home)
             if !isAll, let outline = outlines.first {
                 Section {
                     ForEach(outline.projects) { p in
                         Text(p.title)
+                            .listRowFont()
                             .lineLimit(1)
                             .padding(.leading, CGFloat(depth(p.id, in: outline)) * 12)
                             .contextMenu { projectMenu(p, outline) }
@@ -406,7 +412,7 @@ struct FilterList: View {
             if !tags.isEmpty {
                 Section {
                     ForEach(tags, id: \.name) { t in
-                        Text("@\(t.name)").lineLimit(1).counted(t.count).tag(Row.tag(t.name))
+                        Text("@\(t.name)").listRowFont().lineLimit(1).counted(t.count).tag(Row.tag(t.name))
                     }
                 } header: { SidebarHeading("Tags") }
             }
@@ -426,7 +432,7 @@ struct FilterList: View {
 
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {
         let compiled = try? Query(query)
-        return Label(title, systemImage: icon).lineLimit(1)
+        return Label(title, systemImage: icon).listRowFont().lineLimit(1)
             .counted(outlines.reduce(0) { $0 + $1.listed(compiled?.evaluate($1, now: now) ?? []).count })
             .help(query)
             .tag(Row.search(query))

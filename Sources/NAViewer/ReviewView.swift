@@ -38,7 +38,7 @@ struct ReviewView: View {
         let current = Self.current(rows, chosen)
         HStack(spacing: 0) {
             list(rows, current)
-                .frame(width: width)
+                .panelWidth(width)
             ColumnDivider(width: $width, range: 200...400)
             if let current {
                 VStack(spacing: 0) {
@@ -77,12 +77,12 @@ struct ReviewView: View {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Text(row.project.words).lineLimit(1)
+                            Text(row.project.words).listRowFont().lineLimit(1)
                             Spacer(minLength: 4)
-                            if !row.review.isDue, let next = row.review.next { Text(next.relative()).font(.caption).foregroundStyle(.secondary).help("Next review \(next.text)") }
+                            if !row.review.isDue, let next = row.review.next { Text(next.relative()).textFont(.caption).foregroundStyle(.secondary).help("Next review \(next.text)") }
                         }
-                        Text(row.place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        StepLabel(step: row.review.step).font(.caption)
+                        Text(row.place).textFont(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        StepLabel(step: row.review.step).textFont(.caption)
                     }
                     .padding(.vertical, 3)
                     .tag(row.id)
@@ -94,16 +94,17 @@ struct ReviewView: View {
     private func header(_ row: Row, _ rows: [Row]) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.project.words).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(row.project.words).textFont(.title3, weight: .semibold).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 10) {
                     StepLabel(step: row.review.step)
                     Text(row.review.lastText).foregroundStyle(.secondary)
                 }
-                .font(.callout)
+                .textFont(.callout)
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
-            FrequencyPicker(review: row.review, usual: usual) { rule in
+            Text("Review").fixedSize()
+            FrequencyPicker(review: row.review, usual: usual, fills: false) { rule in
                 chosen = row.id
                 Task { await library.perform(.review(row.project, every: rule), on: row.file.url) }
             }
@@ -182,11 +183,17 @@ extension NextStep {
 struct FrequencyPicker: View {
     let review: ProjectReview
     let usual: String
+    var fills = true
     /// Empty goes back to the usual.
     let set: (String) -> Void
 
+    private var current: String {
+        guard let own = review.own, !own.isEmpty else { return usual.isEmpty ? "Not scheduled" : "As usual (\(usual))" }
+        return own == Outline.neverReviewed ? "Never" : review.every == nil ? "Can’t read “\(own)”" : own.capitalizedFirst
+    }
+
     var body: some View {
-        Picker("Review", selection: Binding(get: { review.own ?? "" }, set: { if $0 != review.own ?? "" { set($0) } })) {
+        ScaledPicker(title: "Review", selection: Binding(get: { review.own ?? "" }, set: { if $0 != review.own ?? "" { set($0) } }), current: current, fills: fills) {
             Text(usual.isEmpty ? "Not scheduled" : "As usual (\(usual))").tag("")
             Divider()
             ForEach(ReviewView.choices, id: \.self) { Text($0.capitalizedFirst).tag($0) }
@@ -209,16 +216,16 @@ struct ReviewRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Review").font(.headline)
+                Text("Review").textFont(.headline)
                 Spacer()
                 if review.isDue { Text("Due").foregroundStyle(.secondary) } else if let next = review.next { Text(next.relative()).foregroundStyle(.secondary) }
             }
-            FrequencyPicker(review: review, usual: usual) { perform($0, nil) }.labelsHidden()
-            StepLabel(step: review.step).font(.callout)
+            FrequencyPicker(review: review, usual: usual) { perform($0, nil) }
+            StepLabel(step: review.step).textFont(.callout)
             HStack {
-                Text(review.lastText).font(.callout).foregroundStyle(.secondary)
+                Text(review.lastText).textFont(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Button("Mark Reviewed") { perform(nil, Date()) }.controlSize(.small)
+                Button("Mark Reviewed") { perform(nil, Date()) }.smallControl()
             }
         }
     }

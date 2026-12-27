@@ -14,7 +14,7 @@ struct DocumentView: View {
     @FocusState private var searching: Bool
     private var today: Date { library.now }
     @State private var dragging: DraggedItem?
-    @AppStorage("fontSize") private var chosenSize = 14.0
+    @AppStorage(TextSize.setting) private var chosenSize = TextSize.usual
     private var fontSize: Double { chosenSize * theme.scale }
 
     private struct Line: Identifiable {
@@ -196,13 +196,13 @@ struct DocumentView: View {
         HStack(spacing: 8) {
             if view == nil, let focused {
                 Button { focus = nil } label: { Label(focused.title, systemImage: "xmark.circle.fill") }
-                    .controlSize(.small)
+                    .smallControl()
                     .help("Showing only this project. Click to show the whole file.")
             }
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(view.map { "Search in \($0.title)" } ?? "Search, e.g. @na and not @done", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, design: .monospaced))
+                .textFont(size: 13, design: .monospaced)
                 .autocorrectionDisabled()
                 .focused($searching)
                 .onExitCommand { query = ""; searching = false }
@@ -400,7 +400,7 @@ struct RowView: View {
         if let fold {
             FoldButton(isCollapsed: fold.isCollapsed, name: item.title, size: fontSize, toggle: fold.toggle)
         } else if item.type == .task {
-            Checkbox(state: item.state, size: fontSize + 1, highlight: urgency) { perform(item.isDone ? .reopen(item) : .finish(item)) }
+            Checkbox(state: item.state, size: fontSize * 15 / 14, highlight: urgency) { perform(item.isDone ? .reopen(item) : .finish(item)) }
         } else {
             Color.clear.frame(height: 1)
         }
@@ -441,7 +441,7 @@ struct FileHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             FoldButton(isCollapsed: isCollapsed, name: file.name, size: fontSize, toggle: toggle).frame(width: 24)
-            Text(file.name).font(theme.font(fontSize + 4, weight: .bold))
+            Text(file.name).font(theme.font(fontSize * 18 / 14, weight: .bold))
             if isCollapsed { HiddenCount(count: hidden) }
             Spacer(minLength: 0)
         }
@@ -481,7 +481,7 @@ struct HiddenCount: View {
 
     var body: some View {
         if count > 0 {
-            Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+            Text("\(count)").textFont(.caption, weight: .semibold).monospacedDigit().foregroundStyle(.secondary)
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .background(Color.primary.opacity(0.12), in: Capsule())
                 .padding(.leading, 8)
@@ -533,7 +533,7 @@ struct ItemTags: View {
             if let done = date("done") { mark("checkmark", done.relative(to: today), .secondary, "@done", "Finished \(done.text)") }
             time
         }
-        .font(theme.font(fontSize - 2))
+        .font(theme.font(fontSize * 12 / 14))
         .foregroundStyle(isClosed ? .secondary : .primary)
     }
 

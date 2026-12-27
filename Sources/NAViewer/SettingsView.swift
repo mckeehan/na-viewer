@@ -73,6 +73,8 @@ private struct ThemeSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TextSizeRow(themeScale: store.current.scale)
+            Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     group("Built In", .builtin)
@@ -103,7 +105,7 @@ private struct ThemeSettings: View {
             }
             .padding(12)
         }
-        .frame(height: 470)
+        .frame(height: 530)
         .onAppear(perform: store.reload)
         .fileImporter(isPresented: $importing, allowedContentTypes: ["less", "css"].compactMap { UTType(filenameExtension: $0) }) { result in
             do { try store.add(try result.get()) } catch { self.error = error.localizedDescription }
@@ -127,6 +129,30 @@ private struct ThemeSettings: View {
                 }
             }
         }
+    }
+}
+
+/// Chooses the size of the text of actions, which the rest of the main window follows.
+private struct TextSizeRow: View {
+    /// What the theme makes of it.
+    let themeScale: Double
+    @AppStorage(TextSize.setting) private var size = TextSize.usual
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text("Text Size").font(.headline)
+                Text("A").font(.system(size: 11)).accessibilityHidden(true)
+                Slider(value: Binding(get: { size }, set: { size = $0.rounded() }), in: TextSize.range) { Text("Text Size") }.labelsHidden()
+                Text("A").font(.system(size: 19)).accessibilityHidden(true)
+                Text("\(Int((size * themeScale).rounded())) pt").monospacedDigit().frame(width: 44, alignment: .trailing)
+                Button("Reset") { size = TextSize.usual }.disabled(size == TextSize.usual)
+                    .help("Go back to the usual size (⌘0)")
+            }
+            Text("This is the size of your actions. Everything else in the window grows and shrinks with it.").font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
     }
 }
 

@@ -11,6 +11,7 @@ struct DetailsPanel: View {
     @AppStorage(Doing.setting) private var usesDoing = true
     @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
     @Environment(\.theme) private var theme
+    @Environment(\.textScale) private var scale
 
     /// Tags with controls of their own in the panel.
     static let bookkeeping = Item.conventions.union(["started", "done", "doing"])
@@ -43,7 +44,7 @@ struct DetailsPanel: View {
                 tags
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Note").font(.headline)
+                    Text("Note").textFont(.headline)
                     CommitEditor(value: file.outline.note(of: item.id)) { text in update { .note($0, text) } }
                     ForEach(links, id: \.self) { Link($0.absoluteString, destination: $0).lineLimit(1).truncationMode(.middle).help($0.absoluteString) }
                 }
@@ -53,7 +54,7 @@ struct DetailsPanel: View {
                     Spacer()
                     Button("Delete…", role: .destructive) { library.request = .delete([selection]) }
                 }
-                .controlSize(.small)
+                .smallControl()
                 .disabled(library.isBusy)
                 let ids = item.tags.filter { $0.name == "doing" }.compactMap(\.value).filter { !$0.isEmpty }
                 if usesDoing, !ids.isEmpty {
@@ -77,15 +78,13 @@ struct DetailsPanel: View {
 
     private var priority: some View {
         HStack(spacing: 8) {
-            Text("Priority").font(.headline)
+            Text("Priority").textFont(.headline)
             Spacer()
-            Picker("Priority", selection: Binding(get: { item.priority ?? "" }, set: { p in update { set("priority", p.isEmpty ? nil : p, on: $0) } })) {
+            ScaledPicker(title: "Priority", selection: Binding(get: { item.priority ?? "" }, set: { p in update { set("priority", p.isEmpty ? nil : p, on: $0) } }), current: item.priority ?? "None", fills: false) {
                 Text("None").tag("")
                 ForEach(["5", "4", "3", "2", "1"], id: \.self) { p in Text(p == "5" ? "5 (highest)" : p == "1" ? "1 (lowest)" : p).tag(p) }
                 if let p = item.priority, !["1", "2", "3", "4", "5"].contains(p) { Text(p).tag(p) }
             }
-            .labelsHidden()
-            .fixedSize()
         }
         .disabled(library.isBusy)
     }
@@ -94,7 +93,7 @@ struct DetailsPanel: View {
 
     private var header: some View {
         HStack {
-            Text("\(file.name), line \(item.id + 1)").font(.caption).foregroundStyle(.secondary).lineLimit(1).help(file.url.path)
+            Text("\(file.name), line \(item.id + 1)").textFont(.caption).foregroundStyle(.secondary).lineLimit(1).help(file.url.path)
             Spacer()
             Button("Close Details", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly).buttonStyle(.borderless).keyboardShortcut(.cancelAction)
@@ -105,7 +104,7 @@ struct DetailsPanel: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Status").font(.headline)
+                Text("Status").textFont(.headline)
                 Spacer()
                 Text(item.state.name).foregroundStyle(.secondary)
             }
@@ -154,7 +153,7 @@ struct DetailsPanel: View {
     @ViewBuilder private func time(_ label: String, _ name: String) -> some View {
         if let tag = item.tag(name) {
             HStack {
-                Text(label).foregroundStyle(.secondary).frame(width: 60, alignment: .leading)
+                Text(label).foregroundStyle(.secondary).frame(width: 60 * scale, alignment: .leading)
                 CommitField(value: tag.value ?? "", prompt: "No time recorded") { text in
                     let typed = text.trimmingCharacters(in: .whitespaces)
                     guard !typed.isEmpty else { return update { .tag($0, name, value: nil) } }
@@ -171,26 +170,25 @@ struct DetailsPanel: View {
 
     private var project: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Project").font(.headline)
+            Text("Project").textFont(.headline)
             let outline = file.outline
             let current = outline.project(containing: item.id)
-            Picker("Project", selection: Binding(get: { current?.id }, set: { id in
+            ScaledPicker(title: "Project", selection: Binding(get: { current?.id }, set: { id in
                 guard let id, id != current?.id else { return }
                 update { .move($0, to: outline.items[id]) }
-            })) {
+            }), current: current.map { outline.path(of: $0.id).replacingOccurrences(of: "\u{1F}", with: " › ") } ?? "None") {
                 if current == nil { Text("None").tag(Int?.none) }
                 ForEach(outline.projects.filter { !Outline.recordSections.contains($0.title) || $0.id == current?.id }) { p in
                     Text(outline.path(of: p.id).replacingOccurrences(of: "\u{1F}", with: " › ")).tag(Optional(p.id))
                 }
             }
-            .labelsHidden()
             .disabled(library.isBusy)
         }
     }
 
     private var tags: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Tags").font(.headline)
+            Text("Tags").textFont(.headline)
             let shown = item.tags.filter { !Self.bookkeeping.contains($0.name) }
             if !shown.isEmpty {
                 FlowLayout(spacing: 5) {
@@ -243,7 +241,7 @@ struct DateRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(label).font(.headline)
+                Text(label).textFont(.headline)
                 Spacer()
                 if let date { Text(date.relative()).foregroundStyle(tag == "due" && !isDone && date.isPast() ? .red : .secondary) }
             }
@@ -275,7 +273,7 @@ struct DateRow: View {
                     .disabled(text == nil && prompt == "None").help("Remove @\(tag)").accessibilityLabel("Clear \(label)")
             }
             .buttonStyle(.plain)
-            .font(.callout)
+            .textFont(.callout)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
         }
     }
@@ -301,7 +299,7 @@ private struct RepeatRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text("Repeat").font(.headline)
+                Text("Repeat").textFont(.headline)
                 Spacer()
                 if !item.isDone, let next = item.next(completed: Date()) {
                     let date = next.due ?? next.deferred
@@ -332,9 +330,9 @@ private struct RepeatRow: View {
                     guard on != rule.afterCompletion else { return }
                     set(on ? text + Self.suffix : text.split(separator: " ").dropLast(2).joined(separator: " "))
                 }))
-                .font(.callout)
+                .textFont(.callout)
             } else if !text.isEmpty {
-                Label("NA Viewer can’t read this rule.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                Label("NA Viewer can’t read this rule.", systemImage: "exclamationmark.triangle.fill").textFont(.caption).foregroundStyle(.orange)
             }
         }
     }
@@ -356,9 +354,9 @@ private struct DoingLog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Doing Log").font(.headline)
+                Text("Doing Log").textFont(.headline)
                 Spacer()
-                Text(ids.joined(separator: ", ")).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(ids.joined(separator: ", ")).textFont(.caption, design: .monospaced).foregroundStyle(.secondary).textSelection(.enabled)
                 Button("Reload", systemImage: "arrow.clockwise") { reloads += 1 }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
             if Doing.binary == nil {
@@ -399,8 +397,8 @@ private struct DoingLog: View {
                     TimelineView(.everyMinute) { Text(Duration.text($0.date.timeIntervalSince(entry.start))).foregroundStyle(.orange) }
                 }
             }
-            .font(.caption)
-            if !entry.note.isEmpty { Text(entry.note).font(.caption).foregroundStyle(.secondary) }
+            .textFont(.caption)
+            if !entry.note.isEmpty { Text(entry.note).textFont(.caption).foregroundStyle(.secondary) }
         }
         .textSelection(.enabled)
         .padding(8)
@@ -430,7 +428,7 @@ struct CommitField: View {
     var body: some View {
         TextField(prompt, text: $draft.text, axis: isTitle ? .vertical : .horizontal)
             .textFieldStyle(.plain)
-            .font(isTitle ? .title3 : .body)
+            .textFont(isTitle ? .title3 : .body)
             .focused($focused)
             .padding(.horizontal, 7).padding(.vertical, 5)
             .background(theme.background, in: RoundedRectangle(cornerRadius: 6))
@@ -450,7 +448,7 @@ private struct CommitEditor: View {
 
     var body: some View {
         TextEditor(text: $draft.text)
-            .font(.body)
+            .textFont(.body)
             .scrollContentBackground(.hidden)
             .focused($focused)
             .frame(minHeight: 90)
@@ -507,7 +505,7 @@ private struct TagChip: View {
             .help("Click to set a value")
             .accessibilityLabel("Edit \(tag.name)")
             Button("Remove \(tag.name)", systemImage: "xmark", action: remove)
-                .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                .labelStyle(.iconOnly).buttonStyle(.plain).textFont(size: 8, weight: .bold).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(Color.primary.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
@@ -565,14 +563,14 @@ struct TagField: View {
                 Divider()
                 if choices.isEmpty {
                     Text("Tag names can use letters, numbers, “-”, “_” and “.”.")
-                        .font(.caption).foregroundStyle(.secondary).padding(7)
+                        .textFont(.caption).foregroundStyle(.secondary).padding(7)
                 }
                 ForEach(Array(choices.enumerated()), id: \.element) { index, choice in
                     Button { choose(choice) } label: {
                         HStack {
                             Text("@\(choice)").lineLimit(1)
                             Spacer()
-                            Text(label(choice)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text(label(choice)).textFont(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .padding(.horizontal, 7).padding(.vertical, 4)
                         .background(index == highlighted ? theme.tint.opacity(0.35) : .clear)

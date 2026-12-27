@@ -38,7 +38,7 @@ struct FinishBar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Every step of “\(item.plainTitle)” is done.").lineLimit(1).truncationMode(.middle)
                     if let next, let when = next.due.map({ "due " + $0.relative() }) ?? next.deferred.map({ "back " + $0.relative() }) {
-                        Text("Repeats: next \(when)").font(.callout).foregroundStyle(.secondary)
+                        Text("Repeats: next \(when)").textFont(.callout).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()

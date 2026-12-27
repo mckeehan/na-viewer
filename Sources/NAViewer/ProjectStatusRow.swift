@@ -13,7 +13,7 @@ struct ProjectStatusRow: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Status").font(.headline)
+                    Text("Status").textFont(.headline)
                     Spacer()
                     Picker("Status", selection: Binding(get: { status.isOnHold }, set: { set(ProjectStatus(isOnHold: $0, until: status.until)) })) {
                         Text("Active").tag(false)
@@ -22,7 +22,7 @@ struct ProjectStatusRow: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 if !status.isOnHold, let around = outline.holder(of: project.id) {
-                    Text("\(around.words) is on hold, so this waits too.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("\(around.words) is on hold, so this waits too.").textFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             DateRow(label: "Defer", tag: "defer", text: status.until?.text, error: error) { text in
@@ -54,7 +54,7 @@ struct ProjectStatusMark: View {
 
     private func mark(_ text: String, _ icon: String) -> some View {
         HStack(spacing: 3) { Image(systemName: icon); Text(text) }
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            .textFont(.caption, weight: .medium).foregroundStyle(.secondary).lineLimit(1).fixedSize()
             .padding(.leading, 8)
             .accessibilityElement(children: .combine)
     }

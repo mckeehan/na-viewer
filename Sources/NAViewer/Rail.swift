@@ -9,7 +9,7 @@ struct Rail: View {
     @State private var showingMore = false
     @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
 
-    static let width = 84.0
+    @Environment(\.textScale) private var scale
 
     /// Read by `body`, so counts that depend on the date are taken again when the day changes.
     @State private var today = Date()
@@ -60,16 +60,17 @@ struct Rail: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SettingsLink {
-                Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.system(size: 17)).foregroundStyle(.secondary)
+                Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).textFont(size: 17).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 10).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
             .help("Settings (⌘,)")
+            .background(SidebarBackground())
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in today = Date() }
-        .frame(width: Self.width)
+        .frame(width: 84 * TextSize.panels(scale))
         .frame(maxHeight: .infinity)
         .background(SidebarBackground())
     }
@@ -86,23 +87,23 @@ struct Rail: View {
         return Button { if let action { action() } else { selection = entry.id } } label: {
             VStack(spacing: 5) {
                 Image(systemName: entry.icon)
-                    .font(.system(size: 21, weight: .medium))
+                    .textFont(size: 21, weight: .medium)
                     .foregroundStyle(entry.color)
-                    .frame(height: 26)
+                    .frame(height: 26 * scale)
                     .overlay(alignment: .topTrailing) {
                         if entry.count > 0 {
                             Text("\(entry.count)")
-                                .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                                .textFont(size: 10, weight: .semibold).monospacedDigit()
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 5)
-                                .frame(minWidth: 16, minHeight: 16)
+                                .frame(minWidth: 16 * scale, minHeight: 16 * scale)
                                 .background { Capsule().fill(entry.color).overlay(Capsule().fill(.black.opacity(0.35))) }
                                 .fixedSize()
                                 .offset(x: 13, y: -6)
                         }
                     }
                 Text(entry.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .textFont(size: 11, weight: .medium)
                     .foregroundStyle(selected ? .primary : .secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -136,7 +137,7 @@ struct SidebarMaterial: NSViewRepresentable {
 struct SidebarHeading: View {
     let title: String
     init(_ title: String) { self.title = title }
-    var body: some View { Text(title).foregroundStyle(.secondary) }
+    var body: some View { Text(title).nativeFont(size: 11, weight: .semibold).foregroundStyle(.secondary) }
 }
 
 extension View {
@@ -146,7 +147,7 @@ extension View {
             self
             Spacer(minLength: 0)
             if count > 0 {
-                Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(count)").textFont(.caption, weight: .semibold).monospacedDigit().foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Color.primary.opacity(0.1), in: Capsule())
             }
@@ -164,7 +165,7 @@ struct TagList: View {
         List(selection: Binding<String?>(get: { selection }, set: { if let s = $0 { selection = s } })) {
             Section {
                 ForEach(rows, id: \.name) { row in
-                    Label(row.name, systemImage: "tag").lineLimit(1).counted(row.count).tag(row.name)
+                    Label(row.name, systemImage: "tag").listRowFont().lineLimit(1).counted(row.count).tag(row.name)
                 }
             } header: { SidebarHeading("Tags") }
         }
@@ -174,7 +175,7 @@ struct TagList: View {
         .safeAreaInset(edge: .bottom) {
             Toggle("Include finished", isOn: $includeFinished)
                 .toggleStyle(.checkbox)
-                .controlSize(.small)
+                .smallControl()
                 .help("Also count and show done and cancelled items")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)

@@ -262,12 +262,12 @@ struct MoreList: View {
                 .buttonStyle(.plain)
         }
         .padding(8)
-        .frame(width: 250)
+        .panelWidth(250)
     }
 
     @ViewBuilder private func section(_ title: String, _ rows: [SidebarStore.Row]) -> some View {
         if !rows.isEmpty {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, 4)
+            Text(title).textFont(.caption, weight: .semibold).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, 4)
             ForEach(rows) { row in
                 Button { select(row.id); close() } label: {
                     Label { Text(row.view.title).lineLimit(1) } icon: { Image(systemName: row.view.icon).foregroundStyle(row.view.tint.color).frame(width: 20) }

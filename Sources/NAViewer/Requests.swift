@@ -94,7 +94,7 @@ struct NewProjectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("New Project").font(.headline)
+            Text("New Project").textFont(.headline)
             Form {
                 TextField("Name", text: $name)
                 if files.count > 1 {
@@ -111,7 +111,7 @@ struct NewProjectSheet: View {
                     }
                 }
             }
-            if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).textFont(.callout).fixedSize(horizontal: false, vertical: true) }
             SheetButtons(title: "Add", isReady: !name.trimmingCharacters(in: .whitespaces).isEmpty) { dismiss() } done: {
                 guard let file else { return }
                 // A name that can't be used is put right here; anything else is reported once the sheet is gone.
@@ -139,7 +139,7 @@ struct SubtaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Add to “\(library.find(task)?.item.plainTitle ?? "")”").font(.headline).lineLimit(2)
+            Text("Add to “\(library.find(task)?.item.plainTitle ?? "")”").textFont(.headline).lineLimit(2)
             TextField("Subtask", text: $text, prompt: Text("What to do, with any @tags"))
             SheetButtons(title: "Add", isReady: !text.trimmingCharacters(in: .whitespaces).isEmpty) { dismiss() } done: {
                 library.update(task) { .addSubtask(text, to: $0) }

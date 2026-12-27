@@ -10,7 +10,7 @@ struct NAViewerApp: App {
     @State private var capture: Capture
     @State private var reminders = Reminders()
     @State private var calendars: Calendars
-    @AppStorage("fontSize") private var fontSize = 14.0
+    @AppStorage(TextSize.setting) private var fontSize = TextSize.usual
 
     init() {
         let library = Library(), sidebar = SidebarStore(), calendars = Calendars()
@@ -37,14 +37,15 @@ struct NAViewerApp: App {
         Window("NA Viewer", id: "main") {
             ContentView(library: library, sidebar: sidebar, reminders: reminders, calendars: calendars)
                 .themed(themes.current)
-                .frame(minWidth: 860, minHeight: 400)
+                .textScaled(TextSize.scale(fontSize))
+                .frame(minWidth: 860 * TextSize.panels(TextSize.scale(fontSize)), minHeight: 400)
         }
         .defaultSize(width: 1280, height: 760)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button("Bigger Text") { fontSize = min(fontSize + 1, 28) }.keyboardShortcut("+")
-                Button("Smaller Text") { fontSize = max(fontSize - 1, 9) }.keyboardShortcut("-")
-                Button("Actual Size") { fontSize = 14 }.keyboardShortcut("0")
+                Button("Bigger Text") { fontSize = min(fontSize + 1, TextSize.range.upperBound) }.keyboardShortcut("+")
+                Button("Smaller Text") { fontSize = max(fontSize - 1, TextSize.range.lowerBound) }.keyboardShortcut("-")
+                Button("Actual Size") { fontSize = TextSize.usual }.keyboardShortcut("0")
                 Divider()
             }
             ItemCommands()

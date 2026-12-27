@@ -21,7 +21,7 @@ struct AgendaView: View {
     /// The search whose results are listed at the bottom.
     @AppStorage(AgendaLine.searchSetting) private var chosenSearch = ""
     @AppStorage("agendaGroup") private var grouping = TaskGroup.Kind.file
-    @AppStorage("fontSize") private var chosenSize = 14.0
+    @AppStorage(TextSize.setting) private var chosenSize = TextSize.usual
     @Environment(\.theme) private var theme
     @State private var choosingDay = false
     @State private var width = 800.0
@@ -257,7 +257,7 @@ struct AgendaView: View {
 
     private func eventRow(_ event: CalendarEvent, isTimed: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Image(systemName: isTimed ? "clock" : "calendar").font(.system(size: fontSize + 1)).foregroundStyle(.secondary).frame(width: max(24, fontSize * 1.7)).accessibilityHidden(true)
+            Image(systemName: isTimed ? "clock" : "calendar").font(.system(size: fontSize * 15 / 14)).foregroundStyle(.secondary).frame(width: max(24, fontSize * 1.7)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).foregroundStyle(EventColor(color: event.color)).fixedSize(horizontal: false, vertical: true)
                 (Text(isTimed ? event.times(on: day) + " · " : "").foregroundStyle(.secondary) + Text(event.calendar).foregroundStyle(EventColor(color: event.color)))

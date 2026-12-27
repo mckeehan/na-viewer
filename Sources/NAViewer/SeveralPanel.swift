@@ -14,7 +14,7 @@ struct SeveralPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("\(items.count) items selected").font(.title3)
+                    Text("\(items.count) items selected").textFont(.title3)
                     Spacer()
                     Button("Clear Selection", systemImage: "xmark", action: close)
                         .labelStyle(.iconOnly).buttonStyle(.borderless).keyboardShortcut(.cancelAction)
@@ -26,20 +26,19 @@ struct SeveralPanel: View {
                     }
                     if items.count > 8 { Text("and \(items.count - 8) more") }
                 }
-                .font(.callout).foregroundStyle(.secondary)
+                .textFont(.callout).foregroundStyle(.secondary)
                 Divider()
                 status(items)
                 Divider()
                 HStack {
-                    Text("Priority").font(.headline)
+                    Text("Priority").textFont(.headline)
                     Spacer()
-                    Picker("Priority", selection: Binding(get: { common(items, "priority") ?? (isMixed(items, "priority") ? "mixed" : "") }, set: { p in if p != "mixed" { set("priority", p.isEmpty ? nil : p) } })) {
+                    ScaledPicker(title: "Priority", selection: Binding(get: { common(items, "priority") ?? (isMixed(items, "priority") ? "mixed" : "") }, set: { p in if p != "mixed" { set("priority", p.isEmpty ? nil : p) } }), current: common(items, "priority") ?? (isMixed(items, "priority") ? "Mixed" : "None"), fills: false) {
                         if isMixed(items, "priority") { Text("Mixed").tag("mixed") }
                         Text("None").tag("")
                         ForEach(["5", "4", "3", "2", "1"], id: \.self) { Text($0).tag($0) }
                         if let p = common(items, "priority"), !["1", "2", "3", "4", "5"].contains(p) { Text(p).tag(p) }
                     }
-                    .labelsHidden().fixedSize()
                 }
                 Divider()
                 ForEach([("Due", "due"), ("Defer", "defer")], id: \.1) { label, tag in
@@ -50,7 +49,7 @@ struct SeveralPanel: View {
                 Divider()
                 tags(items)
                 Divider()
-                Button("Delete \(items.count) Items…", role: .destructive) { library.request = .delete(selections) }.controlSize(.small)
+                Button("Delete \(items.count) Items…", role: .destructive) { library.request = .delete(selections) }.smallControl()
             }
             .padding(14)
         }
@@ -83,7 +82,7 @@ struct SeveralPanel: View {
 
     private func status(_ items: [Item]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Status").font(.headline)
+            Text("Status").textFont(.headline)
             HStack(spacing: 2) {
                 // Starting is left out: work is timed one item at a time.
                 ForEach(TaskState.allCases.filter { $0 != .inProgress }, id: \.self) { state in
@@ -128,22 +127,21 @@ struct SeveralPanel: View {
 
     @ViewBuilder private func project(_ found: [(file: TodoFile, items: [Item])]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Project").font(.headline)
+            Text("Project").textFont(.headline)
             if found.count == 1, let (file, items) = found.first {
                 let outline = file.outline
                 let current = Set(items.map { outline.project(containing: $0.id)?.id })
-                Picker("Project", selection: Binding(get: { current.count == 1 ? current.first! : nil }, set: { id in
+                ScaledPicker(title: "Project", selection: Binding(get: { current.count == 1 ? current.first! : nil }, set: { id in
                     guard let id, current != [id] else { return }
                     Task { await library.perform(.moveAll(items, to: outline.items[id]), on: file.url) }
-                })) {
+                }), current: current.count > 1 ? "Mixed" : current.first!.map { outline.path(of: $0).replacingOccurrences(of: "\u{1F}", with: " › ") } ?? "None") {
                     if current.count > 1 || current == [nil] { Text(current.count > 1 ? "Mixed" : "None").tag(Int?.none) }
                     ForEach(outline.projects.filter { !Outline.recordSections.contains($0.title) }) { p in
                         Text(outline.path(of: p.id).replacingOccurrences(of: "\u{1F}", with: " › ")).tag(Optional(p.id))
                     }
                 }
-                .labelsHidden()
             } else {
-                Text("Items from different files can’t be moved together.").font(.callout).foregroundStyle(.secondary)
+                Text("Items from different files can’t be moved together.").textFont(.callout).foregroundStyle(.secondary)
             }
         }
     }
@@ -151,7 +149,7 @@ struct SeveralPanel: View {
     private func tags(_ items: [Item]) -> some View {
         let shown = Set(items.flatMap { $0.tags.map(\.name) }).subtracting(DetailsPanel.bookkeeping).subtracting(["na"]).sorted()
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Tags").font(.headline)
+            Text("Tags").textFont(.headline)
             if !shown.isEmpty {
                 FlowLayout(spacing: 5) {
                     ForEach(shown, id: \.self) { name in
@@ -160,7 +158,7 @@ struct SeveralPanel: View {
                             Text(name).lineLimit(1)
                             if n < items.count { Text("\(n)").foregroundStyle(.secondary) }
                             Button("Remove \(name)", systemImage: "xmark") { set(name, nil) }
-                                .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                                .labelStyle(.iconOnly).buttonStyle(.plain).textFont(size: 8, weight: .bold).foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.primary.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))

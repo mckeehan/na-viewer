@@ -40,4 +40,8 @@ Themes can also set fonts, bold, italics and strikethrough. [The technical notes
 
 ## Text size
 
-⌘+ and ⌘- change the size of text, and ⌘0 goes back to normal.
+In **Settings > Themes**, drag **Text Size** at the top. You choose the size of your actions, and everything else in the main window grows and shrinks with it: tags, headings, lists, buttons and details. The side panels get wider for larger text.
+
+⌘+ and ⌘- change it one step at a time from the main window, and ⌘0 goes back to normal.
+
+If a theme sets a text size of its own, your choice makes that larger or smaller. The phone page isn't affected.

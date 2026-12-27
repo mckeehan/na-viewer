@@ -117,7 +117,7 @@ struct Theme: Identifiable {
 
     func look(_ item: Item, size: Double) -> Look {
         let isProject = item.type == .project
-        guard let sheet else { return Look(font: .system(size: isProject ? size + 1 : size, weight: isProject ? .semibold : .regular)) }
+        guard let sheet else { return Look(font: .system(size: isProject ? size * 15 / 14 : size, weight: isProject ? .semibold : .regular)) }
         let node = Self.node(item)
         let row = sheet.values(for: node)
         let words = row.merging(sheet.values(for: node, StyleNode("run", ["content": "", "display": ""]))) { $1 }
@@ -128,7 +128,7 @@ struct Theme: Identifiable {
         default: isProject ? .semibold : .regular
         }
         // The list's size already includes the editor's scale.
-        let own = words["font-size"]?.number.map { $0 / Self.baseSize / scale } ?? (isProject ? (size + 1) / size : 1)
+        let own = words["font-size"]?.number.map { $0 / Self.baseSize / scale } ?? (isProject ? 15.0 / 14 : 1)
         var font = Self.font(style, size * min(max(own, 0.5), 3), weight)
         if let slant = words["font-style"]?.text, slant != "normal" { font = font.italic() }
         return Look(color: words["color"]?.color.map(Color.init), font: font,
