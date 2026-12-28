@@ -33,6 +33,25 @@ public struct DoingEntry: Equatable {
     /// The entry's note without the line that links it to a todo.
     public let note: String
 
+    /// What kind of entry it is, or how it stands, for an icon.
+    public enum Mark: String, CaseIterable {
+        case place, later, meeting, done, flagged, running
+    }
+
+    /// The first that applies. Places and things for later are lists more than work with an end, so there it says nothing that they have none.
+    public var mark: Mark {
+        let words = Set(section.lowercased().split { !$0.isLetter }.map(String.init))
+        if !words.isDisjoint(with: ["travel", "trip", "trips", "visit", "visits", "place", "places", "location", "locations"]) { return .place }
+        if words == ["later"] { return .later }
+        let tags = TagParser.parse(title).map(\.name)
+        if tags.contains("meeting") { return .meeting }
+        if end != nil { return .done }
+        return tags.contains("flagged") ? .flagged : .running
+    }
+
+    /// Whether it is still going on.
+    public var isRunning: Bool { end == nil && mark != .place && mark != .later }
+
     /// The note's lines. Links lose the `<>` that some writers put around an address.
     public var noteLines: [String] {
         note.components(separatedBy: "\n").filter { !$0.isEmpty }.map { $0.replacing(#/\]\(<([^<>\s]+)>\)/#) { "](\($0.output.1))" } }

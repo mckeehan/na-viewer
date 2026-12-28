@@ -21,7 +21,7 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 | `GET /api/home` | The lists, files and projects, with counts, and when each project is due for a review. |
 | `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. |
 | `GET /api/agenda` | The `lines` of a `day`, such as `2026-12-24`, or of today: each an `event` or an `item`, in the order the Mac shows them. `events` is `on`, `off`, or `denied` by macOS. |
-| `GET /api/doing` | The doing log of a `day`. Without `entries` when it couldn't be read. Kept for 20 seconds. |
+| `GET /api/doing` | The doing log of a `day`. Without `entries` when it couldn't be read. The `mark` of each is `place`, `later`, `meeting`, `done`, `flagged` or `running`, the first that applies. `isRunning` is false for places and things for later. Kept for 20 seconds. |
 | `GET /api/markdown` | A list as Markdown; see [below](#markdown). |
 | `GET /api/everything` | A copy to use offline: home, every list and file, the agenda from yesterday to a week ahead, and the log of yesterday and today. |
 | `POST /api/add` | `{file, text}`, and optionally `project` (`Home:Garden`, else the Inbox), `due`, `isToday`, `isFlagged`, and an `id` of your own: sending the same one again adds nothing. |

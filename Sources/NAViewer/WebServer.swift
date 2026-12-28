@@ -393,7 +393,7 @@ final class WebServer {
 
     /// What `doing` logged on a day. Without entries when it can't be read.
     private struct Log: Encodable {
-        struct Entry: Encodable { let time: String, title: String, section: String, notes: [String] }
+        struct Entry: Encodable { let time: String, title: String, section: String, notes: [String], mark: String, isRunning: Bool }
         let entries: [Entry]?
     }
 
@@ -402,7 +402,7 @@ final class WebServer {
         guard Doing.isOn, day <= library.now else { return Log(entries: []) }
         if let kept = logs[name], Date().timeIntervalSince(kept.read) < 20 { return kept.log }
         let log = Log(entries: await Doing.entries(on: day)?.map {
-            .init(time: $0.start.formatted(date: .omitted, time: .shortened), title: $0.title, section: $0.section, notes: $0.noteLines)
+            .init(time: $0.start.formatted(date: .omitted, time: .shortened), title: $0.title, section: $0.section, notes: $0.noteLines, mark: $0.mark.rawValue, isRunning: $0.isRunning)
         })
         logs = logs.filter { Date().timeIntervalSince($0.value.read) < 20 }
         logs[name] = (Date(), log)

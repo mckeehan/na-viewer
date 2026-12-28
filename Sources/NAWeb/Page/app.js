@@ -541,6 +541,30 @@ function logBox(day, isMac) {
   return box
 }
 
+// The icons of log entries, drawn here because the page may load no pictures from elsewhere. On a grid of 24.
+const markIcons = {
+  place: ['Place', 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z M12 7a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z'],
+  later: ['For later', 'M9 17.5v-1.5c0-1.5-3-3-3-6.5a6 6 0 0 1 12 0c0 3.5-3 5-3 6.5v1.5z M10 21h4'],
+  meeting: ['Meeting', 'M5 5.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z M4 10.5h16 M8 3v4 M16 3v4'],
+  done: ['Finished', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8 12.3l2.8 2.8 5.2-5.8'],
+  flagged: ['Flagged', 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z'],
+  running: ['', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 3a9 9 0 0 0 0 18z'],
+}
+
+function markIcon({ mark, isRunning }) {
+  const [name, path] = markIcons[mark] || []
+  // A copy kept by an older version has none.
+  if (!path) return null
+  const svg = (tag, props, ...children) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    for (const [key, value] of Object.entries(props)) node.setAttribute(key, value)
+    node.append(...children)
+    return node
+  }
+  const words = [name, isRunning && 'in progress'].filter(Boolean).join(', ')
+  return svg('svg', { viewBox: '0 0 24 24', class: `mark ${mark}${isRunning ? ' now' : ''}`, role: 'img', 'aria-label': words[0].toUpperCase() + words.slice(1) }, svg('path', { d: path }))
+}
+
 function drawLog(box, day, log) {
   const text = JSON.stringify(log) || ''
   if (box.dataset.log === text && box.childNodes.length) return
@@ -549,7 +573,7 @@ function drawLog(box, day, log) {
   if (!log) return fill(box, none('Reading the log…'))
   if (!log.entries) return fill(box, none('Couldn’t read the doing log.'))
   if (!log.entries.length) return fill(box, none(daysTo(day) >= 0 ? 'Nothing logged yet.' : 'Nothing was logged.'))
-  fill(box, log.entries.map(e => el('div', { class: 'entry' }, el('time', {}, e.time), el('div', {}, el('div', {}, el('b', {}, linked(e.title)), ' ', el('small', {}, e.section)), e.notes.length ? el('ul', {}, e.notes.map(n => el('li', {}, linked(n)))) : ''))))
+  fill(box, log.entries.map(e => el('div', { class: 'entry' }, el('time', {}, e.time), markIcon(e), el('div', {}, el('div', {}, el('b', {}, linked(e.title)), ' ', el('small', {}, e.section)), e.notes.length ? el('ul', {}, e.notes.map(n => el('li', {}, linked(n)))) : ''))))
 }
 
 // Text with its web addresses, bare or as [words](address), made into links.

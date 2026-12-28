@@ -88,6 +88,8 @@ section.card { margin-bottom: 12px; }
 .event .check i { width: 12px; height: 12px; border: 0; background: var(--own); }
 .event .words, .own { color: color-mix(in srgb, var(--own) 50%, var(--text)); }
 .entry { display: flex; gap: 12px; padding: 7px 14px; overflow-wrap: anywhere; } .entry time { flex: none; width: 74px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; } .entry > div { min-width: 0; }
+.mark { flex: none; width: 21px; height: 21px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--dim); }
+.mark.place { color: #2a8c9c; } .mark.later { color: #c79a00; } .mark.meeting { color: var(--tint); } .mark.done { color: #2a9d4a; } .mark.now { color: var(--orange); } .mark.now.running, .mark.flagged { fill: currentColor; fill-rule: evenodd; }
 .entry b { font-weight: 600; } .entry small { color: var(--dim); } .entry ul { margin: 2px 0 0; padding-left: 16px; font-size: 15px; color: var(--dim); } .entry li { margin: 2px 0; }
 a { color: var(--tint); }
 .project { padding: 10px 14px 14px; } .project p { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--dim); font-size: 15px; } .card.project > * + * { border-top: 0; }

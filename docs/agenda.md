@@ -24,7 +24,18 @@ The **+** button adds an action due on the day you are looking at. When this sec
 
 ### Doing
 
-What you logged with [doing](doing.md) that day, with notes and links. This section isn't shown if you turned doing off.
+What you logged with [doing](doing.md) that day, with notes and links. An icon shows what each entry is:
+
+| Icon | Meaning |
+| --- | --- |
+| Half-filled circle | In progress |
+| Check mark | Finished |
+| Star | In progress, and tagged `@flagged` |
+| Calendar | A meeting: tagged `@meeting`, and orange while it is in progress |
+| Map pin | A place: from a section named for travel, trips, visits, places or locations, such as `Travel Calendar` |
+| Light bulb | From the section `Later` |
+
+This section isn't shown if you turned doing off.
 
 ### Tasks
 

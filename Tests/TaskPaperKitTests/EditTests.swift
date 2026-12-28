@@ -189,6 +189,19 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(entries.map(\.noteLines), [["na: see below"], [], ["Big store", "[details](https://e.com/a%2Fb.md)"]])
     }
 
+    func testMarksOfDoingEntries() throws {
+        func entry(_ title: String, _ section: String = "Work", isOver: Bool = false) throws -> DoingEntry {
+            let json = ["items": [["date": "2026-12-24 09:00:00 -0500", "end_date": isOver ? "2026-12-24 10:00:00 -0500" : "", "title": title, "section": section]]]
+            return try XCTUnwrap(DoingEntry.parse(JSONSerialization.data(withJSONObject: json)).first)
+        }
+        let running = try [entry("A"), entry("A @flagged"), entry("A @meeting"), entry("A", "Workplaces")]
+        XCTAssertEqual(running.map(\.mark), [.running, .flagged, .meeting, .running])
+        XCTAssertTrue(running.allSatisfy(\.isRunning))
+        let over = try [entry("A", isOver: true), entry("A @flagged", isOver: true), entry("A @meeting @x", isOver: true), entry("A @meeting", "Travel Calendar"), entry("A", "City visits", isOver: true), entry("A", "Later")]
+        XCTAssertEqual(over.map(\.mark), [.done, .done, .meeting, .place, .place, .later])
+        XCTAssertFalse(over.contains(where: \.isRunning))
+    }
+
     func testConventions() throws {
         func item(_ t: String) -> Item { Outline(t).items[0] }
         let a = item("- a @priority(3) @due(2026-12-24) @defer(2026-12-23 14:00) @flagged @today")

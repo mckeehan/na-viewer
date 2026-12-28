@@ -394,6 +394,20 @@ struct AgendaCard<Accessory: View, Content: View>: View {
     }
 }
 
+/// The usual pin of a map, which SF Symbols doesn't have. The same as on the phone page, on a grid of 24.
+private struct MapPin: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 12, y: 21))
+        path.addCurve(to: CGPoint(x: 5, y: 9.5), control1: CGPoint(x: 12, y: 21), control2: CGPoint(x: 5, y: 14.8))
+        path.addArc(center: CGPoint(x: 12, y: 9.5), radius: 7, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        path.addCurve(to: CGPoint(x: 12, y: 21), control1: CGPoint(x: 19, y: 14.8), control2: CGPoint(x: 12, y: 21))
+        path.closeSubpath()
+        path.addEllipse(in: CGRect(x: 9.5, y: 7, width: 5, height: 5))
+        return path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width / 24, y: rect.height / 24))
+    }
+}
+
 /// What `doing` logged on a day.
 private struct DoingDay: View {
     let day: Date
@@ -448,6 +462,7 @@ private struct DoingDay: View {
                 Text(entry.start.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary)
             }
             .monospacedDigit()
+            icon(entry)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(ItemText.linked(entry.title)).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
@@ -467,6 +482,29 @@ private struct DoingDay: View {
         .padding(.leading, 12)
         .padding(.vertical, 5)
         .help(entry.end.map { "Finished \($0.formatted(date: Calendar.current.isDate($0, inSameDayAs: day) ? .omitted : .abbreviated, time: .shortened))" } ?? "")
+    }
+
+    private func icon(_ entry: DoingEntry) -> some View {
+        let (name, words, color): (String, String, Color) = switch entry.mark {
+        case .place: ("", "Place", .teal)
+        case .later: ("lightbulb", "For later", .yellow)
+        case .meeting: ("calendar", entry.isRunning ? "Meeting, in progress" : "Meeting", entry.isRunning ? .orange : .blue)
+        case .done: ("checkmark.circle.fill", "Finished", .green)
+        case .flagged: ("star.fill", "Flagged, in progress", .orange)
+        case .running: ("circle.lefthalf.filled", "In progress", .orange)
+        }
+        return Group {
+            if entry.mark == .place {
+                MapPin().stroke(style: StrokeStyle(lineWidth: fontSize * 0.1, lineCap: .round, lineJoin: .round))
+                    .frame(width: fontSize * 1.2, height: fontSize * 1.2)
+                    .alignmentGuide(.firstTextBaseline) { $0.height * 0.82 }
+                    .contentShape(Rectangle())
+                    .accessibilityElement()
+            } else {
+                Image(systemName: name)
+            }
+        }
+        .foregroundStyle(color).frame(width: fontSize * 1.4).help(words).accessibilityLabel(words)
     }
 
     private static let widest = Calendar.current.date(bySettingHour: 22, minute: 58, second: 0, of: Date())!.formatted(date: .omitted, time: .shortened)
