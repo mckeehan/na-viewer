@@ -367,6 +367,7 @@ async function listScreen(from) {
   const file = home.files.find(f => f.file === place.file)
   const projects = file && !place.project ? file.projects : []
   const project = file?.projects.find(p => p.path === place.project)
+  if (isMovingOn) moveOn()
   return [list.title, [
     project && projectCard(file, project),
     ...sections(list, !place.file, list.empty),
@@ -593,6 +594,31 @@ async function changeProject(file, project, what) {
   said(done)
 }
 
+// The project just marked reviewed, while its button says so, and until when the button of the one after it waits.
+// Both have it in the same place, so a second tap would mark a project nobody looked at. Kept here because the screen may be drawn again meanwhile.
+let marked = null, isMovingOn = false, waitsUntil = 0
+const pause = ms => new Promise(done => setTimeout(done, ms))
+
+// The next project is about to be shown.
+function moveOn() {
+  isMovingOn = false
+  waitsUntil = Date.now() + 800
+  $('main').classList.remove('next')
+  void $('main').offsetWidth
+  $('main').classList.add('next')
+}
+
+function reviewButton(mark, name) {
+  if (marked?.name === name) return el('button', { id: 'mark', type: 'button', class: 'chip' + (marked.isSaved ? ' reviewed' : ''), disabled: true }, marked.isSaved ? '✓ Reviewed' : 'Saving…')
+  const button = chip('Mark Reviewed', undefined, mark), wait = waitsUntil - Date.now()
+  button.id = 'mark'
+  if (wait > 0) {
+    button.disabled = true
+    setTimeout(() => { button.disabled = false }, wait)
+  }
+  return button
+}
+
 function projectCard(file, project) {
   const review = project.review
   const act = run => async e => {
@@ -600,17 +626,39 @@ function projectCard(file, project) {
     try { await run() } catch (e) { fail(e) }
     reload()
   }
-  // On to the next one that is due, as on the Mac.
-  const markReviewed = act(async () => {
-    await changeProject(file, project, { isReviewed: true })
-    if (place.from !== 'review') return
-    const due = reviewed(home).filter(p => p.review.isDue), at = due.findIndex(p => p.file.file === file.file && p.path === project.path), next = due[at + 1]
+  // On to the next one that is due, as on the Mac, once it was seen that this one is done.
+  const name = file.file + '\n' + project.path
+  const markReviewed = async () => {
+    if (marked) return
+    const from = location.hash, due = reviewed(home).filter(p => p.review.isDue)
+    const next = due[due.findIndex(p => p.file.file === file.file && p.path === project.path) + 1]
+    const say = now => {
+      marked = now
+      if (location.hash === from) $('mark')?.replaceWith(reviewButton(markReviewed, name))
+    }
+    say({ name })
+    try {
+      await changeProject(file, project, { isReviewed: true })
+    } catch (e) {
+      say(null)
+      fail(e)
+      return reload()
+    }
+    say({ name, isSaved: true })
+    await pause(1000)
+    // Somewhere else may have been chosen meanwhile.
+    if (place.from !== 'review' || location.hash !== from) {
+      say(null)
+      return reload()
+    }
+    marked = null
+    isMovingOn = Boolean(next)
     go(next ? { file: next.file.file, project: next.path, from: 'review' } : { at: 'review' })
-  })
+  }
   return el('div', { class: 'card project' },
     el('p', {}, [project.status, review && review.step !== project.status && review.step, review && (review.last ? 'Reviewed ' + current(review.last).label : 'Never reviewed')].filter(Boolean).map(t => el('span', { class: review?.isStuck && t === review.step ? 'stuck' : '' }, t))),
     el('div', { class: 'row' },
-      review && chip('Mark Reviewed', undefined, markReviewed),
+      review && reviewButton(markReviewed, name),
       chip(project.isOnHold ? 'Make Active' : 'Put on Hold', undefined, act(() => changeProject(file, project, { isOnHold: !project.isOnHold }))),
       chip('More…', undefined, () => projectSheet(file.file, project.path))))
 }

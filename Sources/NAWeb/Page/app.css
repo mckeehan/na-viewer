@@ -9,7 +9,7 @@
 [hidden] { display: none !important; }
 /* On the Home Screen, iOS places what is fixed to the bottom too high, by the height of the status bar, on pages shorter than the screen. So none is. */
 html { min-height: calc(100% + env(safe-area-inset-top)); }
-body { margin: 0; background: var(--back); color: var(--text); font: 17px/1.35 -apple-system, system-ui, sans-serif; overscroll-behavior-y: contain; }
+body { margin: 0; background: var(--back); color: var(--text); font: 17px/1.35 -apple-system, system-ui, sans-serif; overscroll-behavior-y: contain; overflow-x: clip; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
@@ -91,6 +91,10 @@ section.card { margin-bottom: 12px; }
 .entry b { font-weight: 600; } .entry small { color: var(--dim); } .entry ul { margin: 2px 0 0; padding-left: 16px; font-size: 15px; color: var(--dim); } .entry li { margin: 2px 0; }
 a { color: var(--tint); }
 .project { padding: 10px 14px 14px; } .project p { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--dim); font-size: 15px; } .card.project > * + * { border-top: 0; }
+.project .chip { flex: 1 1 auto; white-space: nowrap; } #mark { flex: 1 0 120px; }
+.project .chip:disabled { opacity: .5; } .project .chip.reviewed { opacity: 1; background: #1f7a38; border-color: #1f7a38; color: #fff; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { main.next { animation: next .35s ease-out; } }
+@keyframes next { from { transform: translateX(60%); opacity: 0; } }
 .stuck, .link small.stuck { color: var(--orange); }
 
 dialog { width: 100%; max-width: 720px; max-height: 92dvh; margin: auto auto 0; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: var(--back); color: var(--text); overscroll-behavior: contain; }
