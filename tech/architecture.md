@@ -7,6 +7,8 @@
 | `NAViewer` | The Mac app, in SwiftUI, and the web server |
 | `JiraImport`, `jira-to-na` | The Jira importer, and its command |
 
+The [zsh plugin](zsh.md) in `zsh/` isn't part of the Swift package, and works without the app.
+
 ## Where to look
 
 - `Library` (`NAViewer/Library.swift`) holds the todo files. It looks for changes on disk every second, and all edits go through its `perform`. The built-in searches are in `Filters`, in the same file.

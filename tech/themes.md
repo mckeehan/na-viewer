@@ -9,4 +9,10 @@ Used from a stylesheet:
 - `sidebar`: background
 - `item`, `run[content]`, `run[link]` and `run[tag]`: colors, plus font, weight, italics and strikethrough for item text
 
-Ignored: line height, handles, guide lines, mixins and `@import`.
+## Text size
+
+The size chosen in Settings (`fontSize`, 14 unless changed) is a scale for the whole main window (`TextSize.swift`). A font size set in a stylesheet is multiplied by it. Side panels widen by half as much as the text, and never get narrower than usual. macOS doesn't scale its own pop-up menus, so at other sizes the app draws its own.
+
+## Not used
+
+Line height, handles, guide lines, mixins and `@import` are ignored.

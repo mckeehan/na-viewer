@@ -19,7 +19,7 @@ New here? Start with [Getting started](getting-started.md), then try things out 
 - [Quick capture](capture.md): add an action from any app
 - [Reminders and calendars](reminders-and-calendars.md)
 - [Working with doing](doing.md): log what you work on
-- [Themes](themes.md)
+- [Themes and text size](themes.md)
 
 **In the terminal**
 

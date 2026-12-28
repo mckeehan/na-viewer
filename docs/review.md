@@ -5,7 +5,7 @@ A regular look at each project keeps your lists honest. **Review** in the left p
 ![Review](images/review.png)
 
 1. Select a project. Its open actions are on the right, and you can change them there.
-2. Press **Mark Reviewed** (⌘R). NA Viewer notes the date and goes on to the next.
+2. Press **Mark Reviewed** (⌘R). NA Viewer notes the date and goes on to the next. If that was a mistake, click **Undo** at the bottom.
 
 A project marked **No next action** has things to do, but none tagged `@na`. Right-click one and choose **Make Next Action**, or put the project on hold.
 

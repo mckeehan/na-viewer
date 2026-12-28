@@ -24,7 +24,7 @@ While this is on, closing the window on the Mac doesn't quit NA Viewer.
 - **Agenda** opens first. It is the [Agenda](agenda.md) of the Mac: the day's actions and calendar events, your doing log, and a list of your choice. Tap Yesterday, Tomorrow or an arrow to change the day, or **Other day** for any date. Tap **Project** or **Context** to choose what the tasks are grouped by; a [context](agenda.md#tasks) is a tag such as `@phone`. Tap a section's title, or a heading inside it, to fold it up; the folded Agenda bar shows what comes next. The phone remembers these choices for itself, apart from the Mac's.
 - **Lists** has the lists in the Mac's left panel, the rest under **More**, and your todo files with their projects.
 - **Today** is what you tagged `@today`.
-- **Review** lists the [projects due for a review](review.md), and its badge counts them. Open one, look through its actions, and tap **Mark Reviewed**. The button turns green to say it's done, then the next project slides in.
+- **Review** lists the [projects due for a review](review.md), and its badge counts them. Open one, look through its actions, and tap **Mark Reviewed**. The button turns green to say it's done, then the next project slides in. If you marked one by mistake, tap **Undo** in the message at the bottom, and it's due again.
 - **Search** takes words, tags, or a whole [search](lists.md).
 
 Tap an action to open it. **Start** marks it in progress, and starts a [doing](doing.md) entry if you use doing; the button then becomes **Pause**. **Finish** completes it, as tapping its circle does. **Close** only closes the screen: changes are saved as you make them.
