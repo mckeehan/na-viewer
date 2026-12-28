@@ -44,6 +44,11 @@ final class Library {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(collapsed), forKey: "collapsed") }
     }
 
+    /// Whether lists include what is in Archive.
+    var showsArchive = UserDefaults.standard.bool(forKey: "showsArchive") {
+        didSet { UserDefaults.standard.set(showsArchive, forKey: "showsArchive") }
+    }
+
     struct Change {
         /// What undoing has to do to the linked `doing` entry.
         enum DoingUndo { case cancel(String), resume(String) }
@@ -414,10 +419,16 @@ struct Selection: Equatable {
 }
 
 extension Library {
-    /// How many items match across every file.
-    func count(_ query: String) -> Int {
-        guard let query = try? Query(query) else { return 0 }
-        return files.reduce(0) { $0 + $1.outline.listed(query.evaluate($1.outline, now: now)).count }
+    /// How many items match across every file, counting those in Archive only while it is shown, unless told otherwise.
+    func count(_ search: String, withArchive: Bool? = nil) -> Int {
+        guard let query = try? Query(search) else { return 0 }
+        return files.reduce(0) { $0 + matches(query, search, in: $1.outline, withArchive: withArchive).count }
+    }
+
+    /// What a search lists in one file.
+    func matches(_ query: Query, _ search: String, in outline: Outline, withArchive: Bool? = nil) -> Set<Int> {
+        let found = outline.listed(query.evaluate(outline, now: now))
+        return withArchive ?? showsArchive ? found : found.subtracting(outline.hiddenArchive(from: [search]))
     }
 
     func find(_ selection: Selection) -> (file: TodoFile, item: Item)? {
@@ -477,6 +488,6 @@ extension Library {
     }
 
     var tagNames: [String] {
-        Set(files.flatMap { $0.outline.tagCounts.map(\.name) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        Set(files.flatMap { $0.outline.tagCounts(without: showsArchive ? [] : $0.outline.archived).map(\.name) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 }

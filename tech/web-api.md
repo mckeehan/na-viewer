@@ -19,7 +19,7 @@ Send `Authorization: Bearer <key>`, and JSON as `Content-Type: application/json`
 | --- | --- |
 | `POST /api/pair` | `{code, name}` gives `{key}`. The only one that needs no key. With `"only": "read"` the key can't change anything. |
 | `GET /api/home` | The lists, files and projects, with counts, and when each project is due for a review. |
-| `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. |
+| `GET /api/list` | Items, by `view`, `file`, `project` (with `file`) and `q`, a search. Archive is left out, with `archived` saying how much of it would match; `archive=1` includes it. |
 | `GET /api/agenda` | The `lines` of a `day`, such as `2026-12-24`, or of today: each an `event` or an `item`, in the order the Mac shows them. `events` is `on`, `off`, or `denied` by macOS. |
 | `GET /api/doing` | The doing log of a `day`. Without `entries` when it couldn't be read. The `mark` of each is `place`, `later`, `meeting`, `done`, `flagged` or `running`, the first that applies. `isRunning` is false for places and things for later. Kept for 20 seconds. |
 | `GET /api/markdown` | A list as Markdown; see [below](#markdown). |
@@ -38,6 +38,7 @@ An item sent to `/api/change` that has changed on the Mac since isn't overwritte
 `GET /api/markdown` answers in plain text; [Lists as Markdown](../docs/markdown.md) has the format.
 
 - `view` is a list's name or id. Without it, it is na's saved search `available`, or Next Actions if there is none.
+- `archive=1` includes Archive.
 - `by` is `tag`, the default, or `project`.
 - The context is the first tag without a value, passing over marks of status such as `na`, `flagged`, `today` and `waiting`; `Item.context` has them all.
 - Jira keys are linked when a todo file has a `/browse/` link to an item of the same Jira project.

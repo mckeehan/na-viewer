@@ -212,7 +212,7 @@ extension Edit {
         }
 
         lines[item.id] = removing(["repeat"], from: Outline(lines[item.id]).items[0], line: lines[item.id])
-        let isArchived = outline.ancestors(of: item.id).contains { outline.items[$0].type == .project && outline.items[$0].title == "Archive" }
+        let isArchived = outline.ancestors(of: item.id).contains { outline.items[$0].type == .project && outline.items[$0].title == Outline.archive }
         guard isArchived else { return lines.insert(contentsOf: copy, at: end + 1) }
         // na archived the finished item, so the next one goes to the Inbox.
         let old = indentation(before[item.id])

@@ -118,9 +118,11 @@ public struct Outline {
     public static let recordTags: Set = ["search", "review", "reviewed", "onhold", "deferuntil"]
 
     /// Tag names with the number of items using each, `recordTags` excluded.
-    public var tagCounts: [(name: String, count: Int)] {
+    public var tagCounts: [(name: String, count: Int)] { tagCounts() }
+
+    public func tagCounts(without hidden: Set<Int> = []) -> [(name: String, count: Int)] {
         var counts: [String: Int] = [:]
-        for item in items { for name in Set(item.tags.map(\.name)) where !Self.recordTags.contains(name) { counts[name, default: 0] += 1 } }
+        for item in items where !hidden.contains(item.id) { for name in Set(item.tags.map(\.name)) where !Self.recordTags.contains(name) { counts[name, default: 0] += 1 } }
         return counts.map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
 

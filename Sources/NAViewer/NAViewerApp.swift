@@ -47,6 +47,8 @@ struct NAViewerApp: App {
                 Button("Smaller Text") { fontSize = max(fontSize - 1, TextSize.range.lowerBound) }.keyboardShortcut("-")
                 Button("Actual Size") { fontSize = TextSize.usual }.keyboardShortcut("0")
                 Divider()
+                Toggle("Show Archive", isOn: Binding(get: { library.showsArchive }, set: { library.showsArchive = $0 }))
+                Divider()
             }
             ItemCommands()
         }

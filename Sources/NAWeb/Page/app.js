@@ -361,9 +361,18 @@ async function homeScreen(from) {
 
 async function needHome() { if (!home) home = kept?.home || await api('home') }
 
+// Lists leave out Archive until it is asked for, one list at a time. Only the Mac can show it, as it isn't kept here.
+let withArchive = ''
+const archiveOf = where => withArchive === JSON.stringify(where) ? { ...where, archive: 1 } : where
+function archiveButton(list, where, redraw) {
+  const isShown = withArchive === JSON.stringify(where)
+  if (!isReached || !(list.archived || isShown)) return ''
+  return el('div', { class: 'archive' }, chip(isShown ? 'Hide Archive' : `Show ${list.archived} in Archive`, undefined, () => { withArchive = isShown ? '' : JSON.stringify(where); redraw() }))
+}
+
 async function listScreen(from) {
   // A file's projects have counts of their own to keep current.
-  const [list] = await Promise.all([from.list(place), place.file ? from.home().then(h => { home = h }) : null])
+  const [list] = await Promise.all([from.list(archiveOf(place)), place.file ? from.home().then(h => { home = h }) : null])
   const file = home.files.find(f => f.file === place.file)
   const projects = file && !place.project ? file.projects : []
   const project = file?.projects.find(p => p.path === place.project)
@@ -371,6 +380,7 @@ async function listScreen(from) {
   return [list.title, [
     project && projectCard(file, project),
     ...sections(list, !place.file, list.empty),
+    archiveButton(list, place, reload),
     projects.length ? el('h2', {}, 'Projects') : '',
     projects.length ? el('div', { class: 'card' }, projects.map(p => link(p.title, p.count, { file: place.file, project: p.path }, { small: p.status, depth: p.depth }))) : '',
   ]]
@@ -732,8 +742,9 @@ async function search(text) {
   let nodes = []
   if (text.trim()) {
     try {
-      const list = await mac.list({ q: text }).catch(e => { if (e.status) throw e; return copy.list({ q: text }) })
-      nodes = sections(list, true, list.empty)
+      const where = { q: text }
+      const list = await mac.list(archiveOf(where)).catch(e => { if (e.status) throw e; return copy.list({ q: text }) })
+      nodes = [...sections(list, true, list.empty), archiveButton(list, where, () => search(text))]
     } catch (e) { nodes = [el('p', { class: 'empty' }, e.message)] }
   }
   drawNote()

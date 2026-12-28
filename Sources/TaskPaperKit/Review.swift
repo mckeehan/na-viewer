@@ -61,7 +61,7 @@ extension Outline {
             if let project = project(containing: item.id) { open[project.id, default: []].append(item) }
         }
         let live = projects.filter { p in
-            p.state != .done && p.state != .cancelled && !([p.id] + ancestors(of: p.id)).contains { items[$0].title == "Archive" || Self.recordSections.contains(items[$0].title) }
+            p.state != .done && p.state != .cancelled && !([p.id] + ancestors(of: p.id)).contains { items[$0].title == Outline.archive || Self.recordSections.contains(items[$0].title) }
         }
         // In a file that doesn't use @na, everything that can be done now is a next action.
         let usesNa = live.contains { open[$0.id]?.contains { $0.tag("na") != nil } == true }

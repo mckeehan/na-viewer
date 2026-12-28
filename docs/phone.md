@@ -27,6 +27,8 @@ While this is on, closing the window on the Mac doesn't quit NA Viewer.
 - **Review** lists the [projects due for a review](review.md), and its badge counts them. Open one, look through its actions, and tap **Mark Reviewed**. The button turns green to say it's done, then the next project slides in. If you marked one by mistake, tap **Undo** in the message at the bottom, and it's due again.
 - **Search** takes words, tags, or a whole [search](lists.md).
 
+What is in [Archive](lists.md#archive) is left out. If a list or search has more there, a button at its end, such as **Show 2 in Archive**, adds it to that list. This is separate from the switch on the Mac, and needs a connection.
+
 Tap an action to open it. **Start** marks it in progress, and starts a [doing](doing.md) entry if you use doing; the button then becomes **Pause**. **Finish** completes it, as tapping its circle does. **Close** only closes the screen: changes are saved as you make them.
 
 You can change everything else there too: title, note, dates, [repeat rule](dates.md), status, project, priority, tags and subtasks. For example, to have "Water the plants" come back every three days, tap **Repeat**, type `every 3 days`, and press return.

@@ -38,6 +38,9 @@ struct DocumentView: View {
         var matches: Int?
         var timeSpent: TimeInterval = 0
         var error: String?
+        /// Whether Archive could be shown or hidden here, and what it holds that would otherwise be listed.
+        var hasArchive = false
+        var archived = 0
     }
 
     /// The project being shown on its own. Only a single file can be focused.
@@ -50,19 +53,26 @@ struct DocumentView: View {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         var results = Results()
         do {
-            let searches = try [view?.fullQuery, trimmed.isEmpty ? nil : trimmed].compactMap { try $0.map(Query.init) }
+            let texts = [view?.fullQuery, trimmed.isEmpty ? nil : trimmed].compactMap { $0 }
+            let searches = try texts.map { try Query($0) }
             if !searches.isEmpty { results.matches = 0 }
             for file in files {
                 let outline = file.outline
                 let notes = outline.noteOwners
-                let scope = focused.map { [$0.id] + outline.descendants(of: $0.id).sorted() } ?? Array(outline.items.indices)
+                var scope = focused.map { [$0.id] + outline.descendants(of: $0.id).sorted() } ?? Array(outline.items.indices)
+                let archive = outline.hiddenArchive(from: texts, in: focused?.id).intersection(scope)
+                results.hasArchive = results.hasArchive || !archive.isEmpty
                 var found: Set<Int>?
                 if !searches.isEmpty {
-                    let matches = outline.listed(searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline, now: today)) })
+                    var matches = outline.listed(searches.reduce(Set(scope)) { $0.intersection($1.evaluate(outline, now: today)) })
+                    results.archived += matches.intersection(archive).count
+                    if !library.showsArchive { matches.subtract(archive) }
                     results.matches! += matches.count
                     results.timeSpent += matches.compactMap { outline.items[$0].timeSpent }.reduce(0, +)
                     found = matches
                 }
+                if searches.isEmpty { results.archived += archive.count { outline.items[$0].type == .task } }
+                if !library.showsArchive { scope.removeAll(where: archive.contains) }
                 let rows = outline.rows(in: scope.filter { notes[$0] == nil }, found: found, heading: isAll ? file.name : nil) { library.collapsed.contains(foldKey(file, $0)) }
                 guard !rows.isEmpty else { continue }
                 let isCollapsed = isAll && library.collapsed.contains(foldKey(file))
@@ -134,6 +144,14 @@ struct DocumentView: View {
             .overlay {
                 if let error = results.error {
                     ContentUnavailableView("Can’t Run This Search", systemImage: "exclamationmark.magnifyingglass", description: Text(error))
+                } else if results.sections.isEmpty, results.archived > 0 {
+                    ContentUnavailableView {
+                        Label("Only in Archive", systemImage: "archivebox")
+                    } description: {
+                        Text(results.archived == 1 ? "1 item is in Archive, which is hidden." : "\(results.archived) items are in Archive, which is hidden.")
+                    } actions: {
+                        Button("Show Archive") { library.showsArchive = true }
+                    }
                 } else if results.sections.isEmpty, let view, query.isEmpty {
                     ContentUnavailableView(view.emptyTitle, systemImage: view.icon, description: Text(view.emptyMessage))
                 } else if results.sections.isEmpty {
@@ -214,6 +232,15 @@ struct DocumentView: View {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel("Clear search")
+            }
+            if results.hasArchive {
+                Toggle(isOn: Binding(get: { library.showsArchive }, set: { library.showsArchive = $0 })) {
+                    Label("Archive", systemImage: library.showsArchive ? "archivebox.fill" : "archivebox")
+                }
+                .toggleStyle(.button)
+                .smallControl()
+                .help(library.showsArchive ? "Archive is included in every list. Click to hide it."
+                      : results.archived > 0 ? "Include what is in Archive (\(results.archived) more here)" : "Include what is in Archive")
             }
         }
         .padding(.horizontal, 12)

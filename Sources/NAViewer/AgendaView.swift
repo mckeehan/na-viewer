@@ -308,7 +308,7 @@ struct AgendaView: View {
     private func tasks(_ view: ActionView, _ files: [TodoFile]) -> [TaskGroup] {
         guard let query = try? Query(view.fullQuery) else { return [] }
         return TaskGroup.groups(files.map { file in
-            let found = file.outline.listed(query.evaluate(file.outline, now: library.now)).sorted().map { file.outline.items[$0] }.filter { $0.type == .task }
+            let found = library.matches(query, view.fullQuery, in: file.outline).sorted().map { file.outline.items[$0] }.filter { $0.type == .task }
             return (file.url.path, file.name, file.outline, found)
         }, by: grouping)
     }

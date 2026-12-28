@@ -189,6 +189,18 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(entries.map(\.noteLines), [["na: see below"], [], ["Big store", "[details](https://e.com/a%2Fb.md)"]])
     }
 
+    func testHidingArchive() {
+        let outline = Outline("Home:\n\t- Paint @done @paint\nArchive:\n\t- Old @done @old\n\tShed:\n\t\t- Roof\nArchives:\n\t- Keep")
+        XCTAssertEqual(outline.archived, [2, 3, 4, 5])
+        XCTAssertEqual(outline.hiddenArchive(from: ["@done"]), [2, 3, 4, 5])
+        XCTAssertEqual(outline.hiddenArchive(from: ["@done"], in: 0), [2, 3, 4, 5])
+        XCTAssertEqual(outline.hiddenArchive(from: [], in: 4), [])
+        XCTAssertEqual(outline.hiddenArchive(from: ["@done", "project = \"Archive\""]), [])
+        XCTAssertEqual(outline.tagCounts(without: outline.archived).map(\.name), ["done", "paint"])
+        for search in ["not project = \"Archive\"", "project = archive", "project contains \"Archive\"", "project =[i] Archive", "project Archive", "/Archive//*"] { XCTAssertTrue(Outline.namesArchive(search), search) }
+        for search in ["archive", "@done and archive the photos", "project = \"Archives\"", "project = \"Home\" and archive"] { XCTAssertFalse(Outline.namesArchive(search), search) }
+    }
+
     func testMarksOfDoingEntries() throws {
         func entry(_ title: String, _ section: String = "Work", isOver: Bool = false) throws -> DoingEntry {
             let json = ["items": [["date": "2026-12-24 09:00:00 -0500", "end_date": isOver ? "2026-12-24 10:00:00 -0500" : "", "title": title, "section": section]]]

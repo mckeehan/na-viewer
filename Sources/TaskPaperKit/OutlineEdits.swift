@@ -30,7 +30,7 @@ extension Edit {
             let sibling = outline.items[parent.id].children.last { outline.items[$0].type == .project }
             lines.insert((sibling.map { indentation(lines[$0]) } ?? indentation(lines[parent.id]) + "\t") + name + ":", at: (outline.descendants(of: parent.id).max() ?? parent.id) + 1)
         } else {
-            let last = outline.projects.first { $0.parent == nil && ($0.title == "Archive" || Outline.recordSections.contains($0.title)) }?.id
+            let last = outline.projects.first { $0.parent == nil && ($0.title == Outline.archive || Outline.recordSections.contains($0.title)) }?.id
             lines.insert(name + ":", at: last ?? (lines.last?.isEmpty == true ? lines.count - 1 : lines.count))
         }
     }

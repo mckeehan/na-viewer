@@ -16,9 +16,17 @@ Click the arrow beside a file or project to fold it. A folded one shows how many
 | Flagged | Flagged and unfinished |
 | Deferred | Put off until later, or in a project on hold |
 | Not Done | Everything unfinished |
-| Done | Everything finished |
+| Done | Everything finished, outside [Archive](#archive) |
 
 Except in Deferred and Done, actions put off until later stay out until [their date](dates.md#putting-something-off).
+
+## Archive
+
+The project `Archive`, where `na` moves finished actions, is hidden. Its actions stay out of every list, search and count, Done included.
+
+To include them, click **Archive** at the right of the search field, or choose **View > Show Archive**. This applies to all lists, and stays on until you click it again. When everything a list would show is in Archive, the list says so.
+
+A search that names the project, such as `project = "Archive"`, finds what is in it either way.
 
 ## Your left panel
 

@@ -5,7 +5,7 @@ extension Outline {
     public func isLive(_ id: Int) -> Bool {
         ([id] + ancestors(of: id)).allSatisfy {
             let item = items[$0]
-            return item.state != .done && item.state != .cancelled && !(item.type == .project && item.title == "Archive")
+            return item.state != .done && item.state != .cancelled && !(item.type == .project && item.title == Outline.archive)
         }
     }
 

@@ -200,7 +200,7 @@ struct ContentView: View {
                 FilePicker(library: library, selection: $selectedFile)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                FilterList(outlines: files.map(\.outline), now: library.now, isAll: isAll, url: singleFile?.url, ask: { library.request = $0 }, query: $query, focus: $focus)
+                FilterList(library: library, outlines: files.map(\.outline), isAll: isAll, url: singleFile?.url, ask: { library.request = $0 }, query: $query, focus: $focus)
                     .scrollContentBackground(.hidden)
             }
             .background(SidebarBackground())
@@ -353,8 +353,8 @@ struct FileActions: View {
 
 /// Projects, saved searches and tags, like TaskPaper's sidebar. All Files has no projects or saved searches of its own.
 struct FilterList: View {
+    let library: Library
     let outlines: [Outline]
-    let now: Date
     let isAll: Bool
     /// The one file shown.
     let url: URL?
@@ -369,7 +369,7 @@ struct FilterList: View {
         Filters.builtin.filter { b in !saved.contains { $0.query == b.query } }
     }
     private var tags: [(name: String, count: Int)] {
-        Dictionary(outlines.flatMap(\.tagCounts).map { ($0.name, $0.count) }, uniquingKeysWith: +)
+        Dictionary(outlines.flatMap { $0.tagCounts(without: library.showsArchive ? [] : $0.archived) }.map { ($0.name, $0.count) }, uniquingKeysWith: +)
             .map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
 
@@ -395,7 +395,7 @@ struct FilterList: View {
             Label("Everything", systemImage: "house").listRowFont().tag(Row.home)
             if !isAll, let outline = outlines.first {
                 Section {
-                    ForEach(outline.projects) { p in
+                    ForEach(projects(outline)) { p in
                         Text(p.title)
                             .listRowFont()
                             .lineLimit(1)
@@ -420,6 +420,14 @@ struct FilterList: View {
         .listStyle(.sidebar)
     }
 
+    /// Archive and what is in it stay listed while one of them is on screen, as after opening a link.
+    private func projects(_ outline: Outline) -> [Item] {
+        guard !library.showsArchive else { return outline.projects }
+        let archived = outline.archived
+        if let focus, let id = outline.project(at: focus), archived.contains(id) { return outline.projects }
+        return outline.projects.filter { !archived.contains($0.id) }
+    }
+
     @ViewBuilder private func projectMenu(_ project: Item, _ outline: Outline) -> some View {
         if let url {
             let this = Selection(file: url, ref: ItemRef(project, in: outline))
@@ -433,7 +441,7 @@ struct FilterList: View {
     private func row(_ title: String, _ icon: String, _ query: String) -> some View {
         let compiled = try? Query(query)
         return Label(title, systemImage: icon).listRowFont().lineLimit(1)
-            .counted(outlines.reduce(0) { $0 + $1.listed(compiled?.evaluate($1, now: now) ?? []).count })
+            .counted(compiled.map { compiled in outlines.reduce(0) { $0 + library.matches(compiled, query, in: $1).count } } ?? 0)
             .help(query)
             .tag(Row.search(query))
     }

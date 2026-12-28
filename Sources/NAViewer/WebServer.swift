@@ -241,7 +241,7 @@ final class WebServer {
         let usual = UserDefaults.standard.string(forKey: ReviewView.setting) ?? ReviewView.usualAtFirst
         return Home(
             views: rows.map {
-                .init(id: $0.id, title: $0.view.title, color: $0.view.tint.rawValue, count: library.count($0.view.fullQuery), isShown: $0.isShown)
+                .init(id: $0.id, title: $0.view.title, color: $0.view.tint.rawValue, count: library.count($0.view.fullQuery, withArchive: false), isShown: $0.isShown)
             },
             files: library.files.map { file in
                 let outline = file.outline, tasks = Set(open.evaluate(outline, now: now))
@@ -266,8 +266,13 @@ final class WebServer {
     private struct List: Encodable {
         struct Section: Encodable { let title: String, items: [WebItem] }
         let title: String, empty: String, count: Int, sections: [Section]
+        /// How many more there are in Archive, or how many of these are when it was asked for.
+        let archived: Int
     }
     private static let limit = 500
+
+    /// Whether to include Archive. Devices choose for themselves, whatever the window shows.
+    private func wantsArchive(_ query: [String: String]) -> Bool { query["archive"] == "1" }
 
     /// The items of a view, a file or a project, those matching a search, or a mix of these.
     private func list(_ query: [String: String]) throws -> List {
@@ -286,7 +291,7 @@ final class WebServer {
         else if query["view"] == nil { searches.append("@type = task and \(Filters.notFinished)") }
         let queries = try searches.map { try Query($0) }
 
-        var count = 0
+        var count = 0, archived = 0
         var sections: [List.Section] = []
         for file in files {
             let outline = file.outline
@@ -296,13 +301,16 @@ final class WebServer {
                 scope = Set(outline.descendants(of: project.id))
                 title = project.words
             }
-            let found = outline.listed(queries.reduce(scope) { $0.intersection($1.evaluate(outline, now: library.now)) }).sorted()
-                .filter { outline.items[$0].type != .note && !outline.isRecord($0) && (query["file"] == nil || outline.isLive($0)) }
+            let archive = outline.hiddenArchive(from: searches)
+            var found = outline.listed(queries.reduce(scope) { $0.intersection($1.evaluate(outline, now: library.now)) }).sorted()
+                .filter { outline.items[$0].type != .note && !outline.isRecord($0) && (query["file"] == nil || outline.isLive($0) || archive.contains($0)) }
+            archived += found.count(where: archive.contains)
+            if !wantsArchive(query) { found.removeAll(where: archive.contains) }
             count += found.count
             let items = found.prefix(max(0, Self.limit - sections.reduce(0) { $0 + $1.items.count })).map { web(outline.items[$0], file) }
             if !items.isEmpty { sections.append(.init(title: file.name, items: Array(items))) }
         }
-        return List(title: title, empty: empty, count: count, sections: sections)
+        return List(title: title, empty: empty, count: count, sections: sections, archived: archived)
     }
 
     /// One of the lists as Markdown, by its name or id: na's saved search `available` unless another is asked for, or Next Actions without it.
@@ -317,8 +325,8 @@ final class WebServer {
         }
         let search = try Query(view.fullQuery)
         let files = library.files.map { file in
-            let outline = file.outline
-            return MarkdownList.File(name: file.name, outline: outline, found: search.evaluate(outline, now: library.now).filter { outline.items[$0].type == .task && !outline.isRecord($0) }.sorted())
+            let outline = file.outline, archive = wantsArchive(query) ? [] : outline.hiddenArchive(from: [view.fullQuery])
+            return MarkdownList.File(name: file.name, outline: outline, found: search.evaluate(outline, now: library.now).filter { !archive.contains($0) && outline.items[$0].type == .task && !outline.isRecord($0) }.sorted())
         }
         return MarkdownList(files, now: library.now).text(title: view.title, empty: view.emptyMessage, by: grouping)
     }

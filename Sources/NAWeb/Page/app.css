@@ -29,6 +29,7 @@ h2.late { color: var(--red); }
 ol, ul { padding-left: 22px; } li { margin: 10px 0; }
 .copy { display: flex; gap: 8px; margin: 8px 0; } .copy input { flex: 1; min-width: 0; } .copy .chip { flex: none; }
 .empty { padding: 48px 24px; text-align: center; color: var(--dim); }
+.archive { margin: 18px 0; text-align: center; } .archive .chip { padding: 0 16px; }
 
 .link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; text-align: left; }
 .link span:nth-last-child(2) { flex: 1; min-width: 0; }
