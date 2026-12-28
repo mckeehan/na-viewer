@@ -13,6 +13,7 @@ struct NAViewerApp: App {
     @AppStorage(TextSize.setting) private var fontSize = TextSize.usual
 
     init() {
+        WindowPlace.read()
         let library = Library(), sidebar = SidebarStore(), calendars = Calendars()
         _library = State(initialValue: library)
         _sidebar = State(initialValue: sidebar)
@@ -39,6 +40,7 @@ struct NAViewerApp: App {
                 .themed(themes.current)
                 .textScaled(TextSize.scale(fontSize))
                 .frame(minWidth: 860 * TextSize.panels(TextSize.scale(fontSize)), minHeight: 400)
+                .background(WindowPlace())
         }
         .defaultSize(width: 1280, height: 760)
         .commands {
