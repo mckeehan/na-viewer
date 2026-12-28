@@ -30,6 +30,7 @@ private struct GeneralSettings: View {
     let library: Library
     let reminders: Reminders
     @AppStorage(Doing.setting) private var usesDoing = true
+    @AppStorage(Elsewhere.setting) private var followsUp = false
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
 
     var body: some View {
@@ -43,6 +44,14 @@ private struct GeneralSettings: View {
                 Text(Doing.binary == nil
                      ? "Install the doing command to keep a time log of the actions you start and finish here."
                      : "Starting an action also starts an entry in your doing log, finishing or pausing it finishes the entry, and the details panel shows the entries. Agenda shows a day’s log. When off, your doing log is neither read nor changed, and entries already running keep running.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section {
+                Toggle("Follow up on actions finished elsewhere", isOn: $followsUp)
+            } footer: {
+                Text("When you finish an action in TaskPaper, with na or in a text editor, NA Viewer adds the next one if it repeats, finishes its doing entry, and makes the next step of a sequential project a next action. It has to be running, and changes your files by itself. Turn this on on one Mac only if several share your files.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

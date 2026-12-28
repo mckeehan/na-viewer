@@ -16,6 +16,25 @@ The circle shows where an action stands: open, half filled when started, checked
 
 If you use `doing`, starting an action [logs it too](doing.md).
 
+## Finishing somewhere else
+
+You may finish an action in TaskPaper, with `na complete` or in a text editor. To have NA Viewer do the rest there too, turn on **Settings > General > Follow up on actions finished elsewhere**.
+
+For example, you add `@done` to "Water the plants", which repeats every three days, and save the file. A few seconds later NA Viewer:
+
+- adds the next "Water the plants", due in three days
+- finishes its `doing` entry, if one is running
+
+If the action was a step in a [sequential project](projects.md#changing-when-it-suggests), the next step gets `@na`, unless another one has it already.
+
+A bar at the bottom says what was done, with **Undo**. If more than five actions in a file need this at once, as after restoring a file, the bar asks first.
+
+Before you turn it on:
+
+- **NA Viewer has to be running.** If it wasn't, it adds missed repeats when you open it, but not next steps, and `doing` entries keep running.
+- **Save before you switch apps.** NA Viewer waits until a file has been left alone for five seconds, but it can't see changes another app hasn't saved yet. What TaskPaper does then hasn't been tested.
+- **If several Macs share your files,** turn it on on one of them only, or an action could come back twice.
+
 ## Details
 
 Select an action to see and change its title, status, priority, dates, project, tags and note. Titles, times and notes are saved when you click elsewhere. As you type a tag, NA Viewer suggests those you already use.

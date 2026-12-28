@@ -67,4 +67,4 @@ In the file, this adds `after completion` to the rule: `@repeat(every 3 months a
 ### Good to know
 
 - Cancelling an action doesn't repeat it.
-- If you finish one with `na complete`, NA Viewer offers to add the next.
+- If you finish one with `na complete` or in another app, NA Viewer offers to add the next, or [adds it by itself](actions.md#finishing-somewhere-else) if you turn that on.

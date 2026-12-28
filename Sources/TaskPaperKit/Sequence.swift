@@ -18,13 +18,14 @@ extension Outline {
     /// A task with a `@projecttype` of its own counts as the project of what is in it.
     ///
     /// Subtasks come before the task they belong to. After the last task, it is the first one passed over. What is put off until later is skipped.
-    public func following(_ id: Int, now: Date = Date()) -> Item? {
+    /// - Parameter onlyInOrder: Ask only about what is sequential.
+    public func following(_ id: Int, onlyInOrder: Bool = false, now: Date = Date()) -> Item? {
         let closed = items[id]
         guard closed.type == .task, closed.state == .done || closed.state == .cancelled, holder(of: id) == nil, let project = project(containing: id) else { return nil }
         let group = ancestors(of: id).map { items[$0] }.first { $0.type == .task && $0.projectType != nil } ?? project
         guard group.type == .project || group.state == .open || group.state == .inProgress else { return nil }
         let type = group.projectType
-        guard type == .sequential || (type == nil && closed.tag("na") != nil) else { return nil }
+        guard type == .sequential || (!onlyInOrder && type == nil && closed.tag("na") != nil) else { return nil }
 
         var order: [Int] = []
         // What is inside a closed task went with it, and what is inside a waiting one waits too.

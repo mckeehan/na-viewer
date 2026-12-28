@@ -26,7 +26,7 @@ final class Library {
     private(set) var registryFound = true
     /// The searches saved with `na … --save`, by name.
     private(set) var savedSearches: [NaSearch] = []
-    private(set) var lastChange: Change?
+    var lastChange: Change?
     /// The current minute. Lists read it, so deferred items appear and dates change color when their time comes.
     private(set) var now = Date()
     var error: String?
@@ -35,9 +35,13 @@ final class Library {
     /// What a link opened, until it is finished or left as it is.
     var opened: Selection?
     private var timer: Timer?
+    /// Where following up on what is finished elsewhere has got to.
+    @ObservationIgnored var elsewhere = Elsewhere()
+    /// Files where so much was finished at once that the user is asked first, and how much.
+    var questions: [URL: Int] = [:]
 
     /// True while waiting for `doing`, which takes about a second.
-    private(set) var isBusy = false
+    var isBusy = false
 
     /// Files and projects folded in the list, kept between launches. JSON, because the keys contain control characters.
     var collapsed: Set<String> = (UserDefaults.standard.data(forKey: "collapsed")).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? [] {
@@ -84,7 +88,10 @@ final class Library {
         refresh()
         // Editors and na replace files rather than rewriting them, which breaks file watchers; a stat per second does not.
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                self?.refresh()
+                self?.followUp()
+            }
         }
     }
 
@@ -170,6 +177,7 @@ final class Library {
             }.filter { $0.before != $0.after }
             guard !files.isEmpty else { return nil }
             try Self.write(files)
+            elsewhere.noteOwn(files)
             var change = Change(files: files, summary: summary + note, doing: undo, finished: nil)
             if edits.count == 1 {
                 if case .finish(let item) = edits[0].edit { change.finished = item.id }
@@ -219,7 +227,9 @@ final class Library {
                 throw EditError("\(file.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
             }
         }
-        try Self.write(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) })
+        let files = change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }
+        try Self.write(files)
+        elsewhere.noteOwn(files)
         lastChange = nil
         refresh()
         var failed = false
@@ -252,7 +262,7 @@ final class Library {
     }
 
     /// Writes every file, or puts back those already written.
-    private static func write(_ files: [Change.File]) throws {
+    static func write(_ files: [Change.File]) throws {
         for (n, file) in files.enumerated() {
             do {
                 try backUp(file.before, for: file.url)
@@ -469,7 +479,7 @@ extension Library {
 
     /// A repeating item finished with na or an editor, which leave no next occurrence.
     var missingNext: (file: TodoFile, item: Item)? {
-        for file in files { if let item = file.outline.items.first(where: \.isMissingNext) { return (file, item) } }
+        for file in files { if let item = file.outline.items.first(where: { $0.isMissingNext && !willFollowUp($0, in: file) }) { return (file, item) } }
         return nil
     }
 

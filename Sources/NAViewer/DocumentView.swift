@@ -255,6 +255,19 @@ struct ChangeBar: View {
     @AppStorage(Doing.setting) private var usesDoing = true
 
     var body: some View {
+        if let (url, count) = library.questions.min(by: { $0.key.path < $1.key.path }) {
+            Divider()
+            HStack {
+                Text("\(count) actions in \(url.deletingPathExtension().lastPathComponent) were finished outside NA Viewer.").lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Follow Up") { library.answer(url, true) }
+                    .help("Add the next of those that repeat, finish their doing entries, and make the next steps next actions")
+                Button("Leave Them") { library.answer(url, false) }
+            }
+            .disabled(library.isBusy)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
         if library.isBusy {
             Divider()
             HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
