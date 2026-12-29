@@ -32,3 +32,10 @@ na compares dates as text, so `@due < tomorrow` finds every due date there. Let 
 ```
 
 To save that, write the search's file by hand, as `--save` would store today's answer.
+
+## Speed
+
+The left panel counts every search it shows, and More the rest, all while drawing the window. So:
+
+- Dates are read by hand, not with a regular expression, and a search reads each one once.
+- Counts are kept until a file or the minute changes.

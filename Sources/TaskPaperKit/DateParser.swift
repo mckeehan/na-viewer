@@ -5,6 +5,9 @@ public struct DateParser {
     var now: Date
     var calendar: Calendar
 
+    private static let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+    private static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+
     public init(now: Date = Date()) {
         self.now = now
         calendar = Calendar(identifier: .gregorian)
@@ -32,16 +35,55 @@ public struct DateParser {
         return date
     }
 
+    /// `2027`, `2027-03`, `2027-03-01`, and with `14`, `14:00`, `14:00:30` or `2pm` after a space or a `t`.
+    /// Read by hand: this runs for every date in every search, and a regular expression took most of the time.
     private func iso(_ s: String) -> Date? {
-        let pattern = #/(\d{4})(?:-(\d{1,2})(?:-(\d{1,2})(?:[t ]+(\d{1,2})(?::(\d{2}))?(?::(\d{2}))? ?(am|pm)?)?)?)?/#
-        guard let m = s.wholeMatch(of: pattern) else { return nil }
-        func n(_ v: Substring?) -> Int? { v.flatMap { Int($0) } }
-        var hour = n(m.4) ?? 0
-        if let half = m.7 { hour = hour % 12 + (half == "pm" ? 12 : 0) }
-        let c = DateComponents(year: n(m.1), month: n(m.2) ?? 1, day: n(m.3) ?? 1,
-                               hour: hour, minute: n(m.5) ?? 0, second: n(m.6) ?? 0)
-        guard c.isValidDate(in: calendar) else { return nil }
-        return calendar.date(from: c)
+        let c = Array(s.utf8)
+        var i = 0
+        func digits(_ least: Int, _ most: Int) -> Int? {
+            var n = 0, taken = 0
+            while taken < most, i < c.count, (48...57).contains(c[i]) { n = n * 10 + Int(c[i] - 48); i += 1; taken += 1 }
+            return taken < least ? nil : n
+        }
+        func take(_ character: Character) -> Bool {
+            guard i < c.count, c[i] == character.asciiValue else { return false }
+            i += 1
+            return true
+        }
+        guard let year = digits(4, 4) else { return nil }
+        var month = 1, day = 1, hour = 0, minute = 0, second = 0
+        if take("-") {
+            guard let m = digits(1, 2) else { return nil }
+            month = m
+            if take("-") {
+                guard let d = digits(1, 2) else { return nil }
+                day = d
+                let end = i
+                while take(" ") || take("t") {}
+                if i > end {
+                    guard let h = digits(1, 2) else { return nil }
+                    hour = h
+                    if take(":") {
+                        guard let m = digits(2, 2) else { return nil }
+                        minute = m
+                        if take(":") {
+                            guard let s = digits(2, 2) else { return nil }
+                            second = s
+                        }
+                    }
+                    _ = take(" ")
+                    if i < c.count {
+                        let isAfternoon = take("p")
+                        guard isAfternoon || take("a"), take("m") else { return nil }
+                        hour = hour % 12 + (isAfternoon ? 12 : 0)
+                    }
+                }
+            }
+        }
+        guard i == c.count else { return nil }
+        let parts = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+        guard parts.isValidDate(in: calendar) else { return nil }
+        return calendar.date(from: parts)
     }
 
     private func base(_ words: inout ArraySlice<String>) -> Date? {
@@ -69,7 +111,7 @@ public struct DateParser {
             }
         default:
             if let d = weekday(first) { return d }
-            guard first.count >= 3, let m = calendar.standaloneMonthSymbols.firstIndex(where: { $0.lowercased().hasPrefix(first) })
+            guard first.count >= 3, let m = Self.months.firstIndex(where: { $0.hasPrefix(first) })
             else { return nil }
             return start(.year, 0).flatMap { calendar.date(byAdding: .month, value: m, to: $0) }
         }
@@ -78,7 +120,7 @@ public struct DateParser {
     /// The named day within the current Monday-based week.
     private func weekday(_ name: String) -> Date? {
         guard name.count >= 3,
-              let index = calendar.standaloneWeekdaySymbols.firstIndex(where: { $0.lowercased().hasPrefix(name) }),
+              let index = Self.weekdays.firstIndex(where: { $0.hasPrefix(name) }),
               let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return nil }
         return calendar.date(byAdding: .day, value: (index + 6) % 7, to: week.start)
     }

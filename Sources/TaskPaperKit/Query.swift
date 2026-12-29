@@ -320,6 +320,19 @@ struct QueryParser {
 private struct Evaluator {
     let outline: Outline
     let dates: DateParser
+    private let read = Read()
+
+    init(outline: Outline, dates: DateParser) { (self.outline, self.dates) = (outline, dates) }
+
+    /// Dates already read. The same few are compared with every item.
+    private final class Read { var dates: [String: Date?] = [:] }
+
+    private func date(_ text: String) -> Date? {
+        if let known = read.dates[text] { return known }
+        let date = dates.parse(text)
+        read.dates[text] = .some(date)
+        return date
+    }
 
     func run(_ node: SetNode) -> [Int] {
         switch node {
@@ -446,7 +459,7 @@ private struct Evaluator {
         let order: ComparisonResult
         if !c.date, let a = Double(attribute.trimmingCharacters(in: .whitespaces)), let b = Double(c.value) {
             order = a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
-        } else if !c.numeric, let a = dates.parse(attribute), let b = dates.parse(c.value) {
+        } else if !c.numeric, let b = date(c.value), let a = date(attribute) {
             // “= today” means any time that day; the other relations compare exact moments.
             let wholeDay = (c.relation == .eq || c.relation == .ne) && dates.calendar.startOfDay(for: b) == b
             order = wholeDay && dates.calendar.isDate(a, inSameDayAs: b) ? .orderedSame : a.compare(b)

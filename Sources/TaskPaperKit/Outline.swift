@@ -25,11 +25,15 @@ public struct Item: Identifiable {
     public func tag(_ name: String) -> Tag? { tags.first { $0.name == name } }
 
     /// Project name, task text or note text without the `- ` / `:` markers and trailing tags.
-    public var title: String {
-        var s = Substring(text)
-        if type == .task { s = s.dropFirst(2) }
-        if type == .project { return TagParser.withoutTrailingTags(text, tags).dropLast().trimmingCharacters(in: .whitespaces) }
-        return s.trimmingCharacters(in: .whitespaces)
+    public let title: String
+
+    init(id: Int, type: ItemType, text: String, indent: Int, tags: [Tag]) {
+        (self.id, self.type, self.text, self.indent, self.tags) = (id, type, text, indent, tags)
+        title = switch type {
+        case .project: TagParser.withoutTrailingTags(text, tags).dropLast().trimmingCharacters(in: .whitespaces)
+        case .task: text.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        case .note: text.trimmingCharacters(in: .whitespaces)
+        }
     }
 }
 

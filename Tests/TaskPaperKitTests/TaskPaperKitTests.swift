@@ -91,6 +91,19 @@ final class QueryTests: XCTestCase {
         }
     }
 
+    func testReadingDatesAndTimes() {
+        let p = DateParser(now: now)
+        for (text, same) in [("2027", "2027-01-01 00:00:00"), ("2027-3", "2027-03-01"), ("2027-03-01T14:05", "2027-03-01 14:05"), ("2027-03-01  2pm", "2027-03-01 14:00"),
+                             ("2027-03-01 12am", "2027-03-01"), ("2027-03-01 12:30 pm", "2027-03-01 12:30:00")] {
+            XCTAssertNotNil(p.parse(text), text)
+            XCTAssertEqual(p.parse(text), p.parse(same), text)
+        }
+        XCTAssertEqual(p.parse("2027-03-01 14:00:30")?.timeIntervalSince(p.parse("2027-03-01 14:00")!), 30)
+        for text in ["202", "20270", "2027-", "2027-13-01", "2027-02-30", "2027-03-01 14:0", "2027-03-01 24:00", "2027-03-01 2p", "2027-03-01 2pmx", "Home Projects"] {
+            XCTAssertNil(p.parse(text), text)
+        }
+    }
+
     func testDatePhrases() {
         let p = DateParser(now: now)
         for (phrase, iso) in [("monday", "2026-12-21"), ("next week", "2026-12-28"), ("last month", "2026-11-01"),

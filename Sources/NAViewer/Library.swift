@@ -22,7 +22,7 @@ struct TodoFile: Identifiable, Equatable {
 /// Writes only when the user makes or undoes a change.
 @MainActor @Observable
 final class Library {
-    private(set) var files: [TodoFile] = []
+    private(set) var files: [TodoFile] = [] { didSet { counts = [:] } }
     private(set) var registryFound = true
     /// The searches saved with `na … --save`, by name.
     private(set) var savedSearches: [NaSearch] = []
@@ -34,7 +34,9 @@ final class Library {
     /// The pointer is on the bar, so it stays.
     @ObservationIgnored var holdsNotice = false
     /// The current minute. Lists read it, so deferred items appear and dates change color when their time comes.
-    private(set) var now = Date()
+    private(set) var now = Date() { didSet { counts = [:] } }
+    /// What `count` found since either of those changed. Every redraw of the left panel asks again.
+    @ObservationIgnored fileprivate var counts: [String: Int] = [:]
     var error: String?
     /// A dialog a row, a menu or a panel has asked for.
     var request: Request?
@@ -486,8 +488,14 @@ struct Selection: Equatable {
 extension Library {
     /// How many items match across every file, counting those in Archive only while it is shown, unless told otherwise.
     func count(_ search: String, withArchive: Bool? = nil) -> Int {
+        // Reading these also has the view that asks redrawn when they change.
+        let (files, _) = (files, now), withArchive = withArchive ?? showsArchive
+        let key = (withArchive ? "+" : "-") + search
+        if let known = counts[key] { return known }
         guard let query = try? Query(search) else { return 0 }
-        return files.reduce(0) { $0 + matches(query, search, in: $1.outline, withArchive: withArchive).count }
+        let count = files.reduce(0) { $0 + matches(query, search, in: $1.outline, withArchive: withArchive).count }
+        counts[key] = count
+        return count
     }
 
     /// What a search lists in one file.
