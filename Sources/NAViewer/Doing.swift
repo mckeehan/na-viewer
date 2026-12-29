@@ -17,6 +17,13 @@ enum Doing {
     static func start(_ title: String, id: String, for file: URL) async -> Bool { await run(file, "now", "--note", DoingLink.note(id), title) }
     /// Fails when there is no running entry for the id.
     static func finish(_ id: String, for file: URL) async -> Bool { await run(file, "finish", "--unfinished", "--search", DoingLink.note(id)) }
+    /// Finishes it as of an earlier time.
+    static func finish(_ id: String, at time: Date, for file: URL) async -> Bool {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm"
+        return await run(file, "finish", "--unfinished", "--at", format.string(from: time), "--search", DoingLink.note(id))
+    }
     static func resume(_ id: String, for file: URL) async -> Bool { await run(file, "finish", "--remove", "--search", DoingLink.note(id)) }
     /// Ends the entry without recording any time.
     static func cancel(_ id: String, for file: URL) async -> Bool { await run(file, "cancel", "--unfinished", "--search", DoingLink.note(id)) }

@@ -11,6 +11,8 @@ The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that 
 - The previous contents go to na's backup folder first, so `na undo` works.
 - Unchecking an item removes `@done`, `@started` and `@doing`, or undoes the finish exactly if that was the last change.
 - A change to several items is one edit, and one undo.
+- Undo and redo put back whole files, and only if they are byte for byte as the app left them. If one isn't, every change to that file is dropped from the history, so changes to other files can still be undone.
+- The history holds the last 50 changes, including those made from a phone. It isn't kept after quitting.
 
 ## What is refused
 

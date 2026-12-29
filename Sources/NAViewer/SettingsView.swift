@@ -31,6 +31,7 @@ private struct GeneralSettings: View {
     let reminders: Reminders
     @AppStorage(Doing.setting) private var usesDoing = true
     @AppStorage(Elsewhere.setting) private var followsUp = false
+    @AppStorage(Notice.setting) private var noticeSeconds = Notice.usual
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
 
     var body: some View {
@@ -52,6 +53,16 @@ private struct GeneralSettings: View {
                 Toggle("Follow up on actions finished elsewhere", isOn: $followsUp)
             } footer: {
                 Text("When you finish an action in TaskPaper, with na or in a text editor, NA Viewer adds the next one if it repeats, finishes its doing entry, and makes the next step of a sequential project a next action. It has to be running, and changes your files by itself. Turn this on on one Mac only if several share your files.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section {
+                Picker("Hide messages about changes", selection: $noticeSeconds) {
+                    ForEach(Notice.choices, id: \.self) { Text(Notice.name($0)).tag($0) }
+                }
+            } footer: {
+                Text("The message at the bottom of the window, with its Undo button. It stays while the pointer is on it. Afterwards you can still choose Edit > Undo (⌘Z).")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

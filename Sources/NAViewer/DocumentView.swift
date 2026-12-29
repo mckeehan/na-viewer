@@ -273,28 +273,37 @@ struct ChangeBar: View {
             HStack { ProgressView().controlSize(.small); Text(usesDoing && Doing.binary != nil ? "Updating doing…" : "Saving…"); Spacer() }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-        } else if let change = library.lastChange {
-            Divider()
-            if let (file, item) = library.following {
+        } else if let notice = library.notice {
+            VStack(spacing: 0) {
+                Divider()
+                if !notice.isUndone, notice.change.id == library.lastChange?.id, let (file, item) = library.following {
+                    HStack {
+                        Image(systemName: "arrow.right.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("Next step: “\(item.plainTitle)”").lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Make Next Action") { Task { await library.perform(.tag(item, "na", value: nil), on: file.url) } }
+                            .keyboardShortcut("n", modifiers: [.command, .shift])
+                            .help("Tag it @na, since its project has no next action left (⇧⌘N)")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                }
                 HStack {
-                    Image(systemName: "arrow.right.circle").foregroundStyle(.secondary).accessibilityHidden(true)
-                    Text("Next step: “\(item.plainTitle)”").lineLimit(1).truncationMode(.middle)
+                    Text(notice.isUndone ? "Undone: \(notice.change.summary)" : notice.change.summary).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Make Next Action") { Task { await library.perform(.tag(item, "na", value: nil), on: file.url) } }
-                        .keyboardShortcut("n", modifiers: [.command, .shift])
-                        .help("Tag it @na, since its project has no next action left (⇧⌘N)")
+                    if notice.isUndone {
+                        Button("Redo") { Task { await library.redo() } }
+                    } else {
+                        Button("Undo") { Task { await library.undo() } }
+                    }
+                    Button("Dismiss", systemImage: "xmark") { library.dismissNotice() }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 6)
+                .padding(.vertical, 6)
             }
-            HStack {
-                Text(change.summary).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Undo") { Task { await library.undo() } }
-                Button("Dismiss", systemImage: "xmark") { library.dismissChange() }.labelStyle(.iconOnly).buttonStyle(.borderless)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .onHover { library.holdsNotice = $0 }
+            .onDisappear { library.holdsNotice = false }
         }
     }
 }

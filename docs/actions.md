@@ -59,6 +59,10 @@ Select more with ⌘-click, or a range with ⇧-click. The details panel then ch
 
 ⌘⌫ deletes the selected item with everything inside it, after asking.
 
-After any change, a bar at the bottom of the list offers **Undo**. Changing several at once counts as one change. `na undo` works too.
+After any change, a bar at the bottom of the list says what was done and offers **Undo**. It goes away after 15 seconds, but stays while the pointer is on it. To give yourself more or less time, use **Settings > General > Hide messages about changes**.
+
+The bar being gone doesn't mean it's too late. **Edit > Undo** (⌘Z) takes back the last change, and choosing it again takes back the one before. **Edit > Redo** (⇧⌘Z) brings them back. This works for the last 50 changes, until you quit NA Viewer. While you type in a field, ⌘Z undoes your typing first.
+
+Changing several actions at once counts as one change. `na undo` works too, for the last change to a file.
 
 If a line was changed elsewhere in the meantime, NA Viewer tells you instead of overwriting it.

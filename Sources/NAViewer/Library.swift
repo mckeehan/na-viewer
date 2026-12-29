@@ -26,7 +26,13 @@ final class Library {
     private(set) var registryFound = true
     /// The searches saved with `na … --save`, by name.
     private(set) var savedSearches: [NaSearch] = []
-    var lastChange: Change?
+    /// The changes made here since the app was opened.
+    var history = History<Change>()
+    var lastChange: Change? { history.done.last }
+    /// The change the bar at the bottom tells about, until its time is up.
+    var notice: Notice?
+    /// The pointer is on the bar, so it stays.
+    @ObservationIgnored var holdsNotice = false
     /// The current minute. Lists read it, so deferred items appear and dates change color when their time comes.
     private(set) var now = Date()
     var error: String?
@@ -61,6 +67,7 @@ final class Library {
         let files: [File]
         let summary: String
         let doing: [(DoingUndo, URL)]
+        let made = Date()
         /// The line this change finished, so unchecking it straight away can undo it exactly.
         var finished: Int?
         /// The step to offer as the next action, when this change closed the last one in its project.
@@ -91,6 +98,7 @@ final class Library {
             MainActor.assumeIsolated {
                 self?.refresh()
                 self?.followUp()
+                self?.ageNotice()
             }
         }
     }
@@ -183,7 +191,7 @@ final class Library {
                 if case .finish(let item) = edits[0].edit { change.finished = item.id }
                 change.following = edits[0].edit.closes.flatMap { Outline(String(decoding: files[0].after, as: UTF8.self)).following($0.id) }
             }
-            lastChange = change
+            self.note(change)
             refresh()
             return change
         } catch {
@@ -218,23 +226,67 @@ final class Library {
         do { try await takeBack() } catch { self.error = error.localizedDescription }
     }
 
+    func redo() async {
+        guard !isBusy else { return }
+        do { try await putBack() } catch { self.error = error.localizedDescription }
+    }
+
+    /// Remembers a change that was made, and tells about it.
+    func note(_ change: Change) {
+        history.add(change)
+        tell(Notice(change: change))
+    }
+
+    private func tell(_ notice: Notice) {
+        holdsNotice = false
+        self.notice = notice
+    }
+
     func takeBack() async throws {
         guard let change = lastChange else { return }
         isBusy = true
         defer { isBusy = false }
-        for file in change.files {
-            guard try Data(contentsOf: file.url) == file.after else {
-                throw EditError("\(file.url.lastPathComponent) has changed since, so undoing would lose newer edits.")
-            }
-        }
-        let files = change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }
-        try Self.write(files)
-        elsewhere.noteOwn(files)
-        lastChange = nil
+        try swap(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }, "undoing")
+        history.stepBack()
+        tell(Notice(change: change, isUndone: true))
         refresh()
         var failed = false
         for (doing, url) in change.doing where await !Self.revert(doing, for: url) { failed = true }
         if failed { throw EditError("The todo file was restored, but its doing entry couldn’t be changed back.") }
+    }
+
+    /// Makes the change again that was undone last.
+    private func putBack() async throws {
+        guard let change = history.undone.last else { return }
+        isBusy = true
+        defer { isBusy = false }
+        try swap(change.files, "redoing")
+        history.stepForward()
+        tell(Notice(change: change))
+        refresh()
+        var failed = false
+        for (doing, url) in change.doing where await !Self.repeated(doing, at: change.made, for: url) { failed = true }
+        if failed { throw EditError("The todo file was changed again, but its doing entry couldn’t be.") }
+    }
+
+    /// Replaces files that are still as they were left.
+    private func swap(_ files: [Change.File], _ what: String) throws {
+        for file in files where try Data(contentsOf: file.url) != file.before {
+            // Nor can anything else that was done to it, so don't let it stand in the way of other files.
+            history.forget { $0.files.contains { $0.url == file.url } }
+            notice = nil
+            throw EditError("\(file.url.lastPathComponent) has changed since, so \(what) would lose newer edits.")
+        }
+        try Self.write(files)
+        elsewhere.noteOwn(files)
+    }
+
+    /// Does to a `doing` entry what `revert` took back.
+    private static func repeated(_ undo: Change.DoingUndo, at time: Date, for file: URL) async -> Bool {
+        switch undo {
+        case .cancel(let id): await Doing.resume(id, for: file)
+        case .resume(let id): await Doing.finish(id, at: time, for: file)
+        }
     }
 
     @discardableResult
@@ -252,7 +304,10 @@ final class Library {
         return (before, Data(try edit.apply(to: source).utf8))
     }
 
-    func dismissChange() { lastChange = nil }
+    func dismissNotice() {
+        holdsNotice = false
+        notice = nil
+    }
 
     /// Saves the previous contents where na keeps its own backup, so `na undo` reverts edits made here too.
     private static func backUp(_ data: Data, for url: URL) throws {

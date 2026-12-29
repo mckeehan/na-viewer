@@ -122,7 +122,7 @@ extension Library {
                 if !result.repeated.isEmpty { parts.append(result.repeated.count == 1 ? "added the next one" : "added the next \(result.repeated.count)") }
                 if !result.steps.isEmpty { parts.append(result.steps.count == 1 ? "next step: “\(result.steps[0].plainTitle)”" : "\(result.steps.count) next steps") }
                 if !undo.isEmpty { parts.append(undo.count == 1 ? "doing entry finished" : "\(undo.count) doing entries finished") }
-                lastChange = Change(files: [written], summary: parts.joined(separator: " · "), doing: undo, finished: nil)
+                note(Change(files: [written], summary: parts.joined(separator: " · "), doing: undo, finished: nil))
             }
         } catch {
             // Not tried again until the file changes, or the message would come back every second.

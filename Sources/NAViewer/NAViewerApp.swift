@@ -10,6 +10,7 @@ struct NAViewerApp: App {
     @State private var capture: Capture
     @State private var reminders = Reminders()
     @State private var calendars: Calendars
+    @State private var typing = Typing()
     @AppStorage(TextSize.setting) private var fontSize = TextSize.usual
 
     init() {
@@ -44,6 +45,7 @@ struct NAViewerApp: App {
         }
         .defaultSize(width: 1280, height: 760)
         .commands {
+            UndoCommands(library: library, typing: typing)
             CommandGroup(after: .toolbar) {
                 Button("Bigger Text") { fontSize = min(fontSize + 1, TextSize.range.upperBound) }.keyboardShortcut("+")
                 Button("Smaller Text") { fontSize = max(fontSize - 1, TextSize.range.lowerBound) }.keyboardShortcut("-")
