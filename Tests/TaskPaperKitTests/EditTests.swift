@@ -164,6 +164,32 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(try DoingEntry.parse(Data(#"{"section":"","items":[],"timers":""}"#.utf8), linkedTo: "x"), [])
     }
 
+    func testReadingTheDoingLog() {
+        let id = String(repeating: "a", count: 32)
+        let text = """
+        Currently:
+        \t- 2026-12-20 10:30 | Paint the fence @home @done(2026-12-20 11:15) <\(id)>
+        \t\tna:0123abcd
+        \t\tTwo coats
+        \t\t# left out
+        \t- 2026-12-19 09:00 | Yesterday's <\(id)>
+        \t\tIts note
+        Travel Calendar: @away
+
+        \t- 2026-12-20 00:00 | Lake
+        \t- 2026-12-20 23:59 | Late @done
+        \t- 2026-12-20 10:30 | buy paint <\(id)>
+        """
+        let found = DoingFile.entries(text, on: "2026-12-20")
+        XCTAssertEqual(found.map(\.title), ["Lake", "buy paint", "Paint the fence @home", "Late"])
+        XCTAssertEqual(found.map(\.section), ["Travel Calendar", "Travel Calendar", "Currently", "Travel Calendar"])
+        XCTAssertEqual(found.map(\.note), ["", "", "Two coats", ""])
+        XCTAssertEqual(found.map { $0.end?.timeIntervalSince($0.start) }, [nil, nil, 45 * 60, nil])
+        XCTAssertEqual(DoingFile.entries(text.replacingOccurrences(of: "\n", with: "\r\n"), on: "2026-12-20"), found)
+        XCTAssertEqual(DoingFile.entries(text, on: "2026-12-21"), [])
+        XCTAssertEqual(DoingFile.entries("- 2026-12-20 08:00 | Alone", on: "2026-12-20").map(\.section), ["Uncategorized"])
+    }
+
     func testRotatedLogs() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

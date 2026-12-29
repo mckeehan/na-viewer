@@ -23,7 +23,7 @@ extension Item {
     public var doingID: String? { tag("doing")?.value.flatMap { $0.isEmpty ? nil : $0 } }
 }
 
-/// An entry in the `doing` log, as `doing search --output json` reports it.
+/// An entry in the `doing` log, as the log file or `doing … --output json` has it.
 public struct DoingEntry: Equatable {
     public let title: String
     public let start: Date
@@ -57,6 +57,17 @@ public struct DoingEntry: Equatable {
         note.components(separatedBy: "\n").filter { !$0.isEmpty }.map { $0.replacing(#/\]\(<([^<>\s]+)>\)/#) { "](\($0.output.1))" } }
     }
 
+    /// From what the log says, leaving out the tag and the note line that are only bookkeeping.
+    init(loggedAs text: String, start: Date, end: Date?, section: String, note: [String], id: String? = nil) {
+        var title = text
+        for tag in TagParser.parse(title).reversed() where tag.name == "done" { title.removeSubrange(tag.range) }
+        self.title = title.split(separator: " ").joined(separator: " ")
+        self.start = start
+        self.end = end
+        self.section = section
+        self.note = note.filter { $0.wholeMatch(of: #/na:[0-9a-f]{8}/#) == nil && $0 != id.map(DoingLink.note) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// The entries `doing` reported, oldest first. With an id, only those linked to it: `doing` matches loosely, so the link is checked here.
     public static func parse(_ json: Data, linkedTo id: String? = nil) throws -> [DoingEntry] {
         struct Output: Decodable {
@@ -69,11 +80,7 @@ public struct DoingEntry: Equatable {
         return try JSONDecoder().decode(Output.self, from: json).items.compactMap { item in
             let note = (item.note ?? "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             guard id.map({ note.contains(DoingLink.note($0)) }) ?? true, let start = f.date(from: item.date) else { return nil }
-            var title = item.title
-            for tag in TagParser.parse(title).reversed() where tag.name == "done" { title.removeSubrange(tag.range) }
-            return DoingEntry(title: title.split(separator: " ").joined(separator: " "), start: start,
-                              end: item.end_date.flatMap { f.date(from: $0) }, section: item.section ?? "",
-                              note: note.filter { $0.wholeMatch(of: #/na:[0-9a-f]{8}/#) == nil && $0 != id.map(DoingLink.note) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+            return DoingEntry(loggedAs: item.title, start: start, end: item.end_date.flatMap { f.date(from: $0) }, section: item.section ?? "", note: note, id: id)
         }
         .sorted { $0.start < $1.start }
     }

@@ -33,11 +33,25 @@ enum Doing {
         await entries(file, ["search", "--exact", "--output", "json", DoingLink.note(id)], linkedTo: id) { RotatedLog.files(of: $0, linkedTo: id) }
     }
 
-    /// Everything logged on a day, from every section and from rotated files. Read in the home folder, so no todo file's own settings apply.
+    /// Everything logged on a day, from every section and from rotated files. The files are read here, because `doing` takes most of a second to start;
+    /// it is asked only when that fails. The home folder's settings say where the log is, so no todo file's own settings apply.
     static func entries(on day: Date) async -> [DoingEntry]? {
         let date = Calendar.current.dateComponents([.year, .month, .day], from: day)
         let text = String(format: "%04d-%02d-%02d", date.year ?? 0, date.month ?? 0, date.day ?? 0)
-        return await entries(FileManager.default.homeDirectoryForCurrentUser.appending(path: ".doingrc"), ["on", "--output", "json", text]) { RotatedLog.files(of: $0, on: text) }
+        let home = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".doingrc")
+        if let log = await logs.log(for: home), let found = read(log, on: text) { return found }
+        return await entries(home, ["on", "--output", "json", text]) { RotatedLog.files(of: $0, on: text) }
+    }
+
+    /// Nil when a file can't be read.
+    private static func read(_ log: URL, on day: String) -> [DoingEntry]? {
+        var all: [DoingEntry] = []
+        // No rotated file is dated today or later as a rule, so for today this is the current log alone.
+        for file in [log] + RotatedLog.files(of: log, on: day) {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            all += DoingFile.entries(text, on: day).filter { !all.contains($0) }
+        }
+        return all.sorted { $0.start < $1.start }
     }
 
     /// Asks the current log and the rotated files that `rotated` picks.
@@ -52,18 +66,35 @@ enum Doing {
         return all.sorted { $0.start < $1.start }
     }
 
-    /// Where the log is for each folder. Asking takes `doing` most of a second, so the answer is kept for a while.
+    /// Where the log is for each folder. Asking takes `doing` most of a second, so the last answer is used, also from before the app was opened,
+    /// and asked for again in the background once it is ten minutes old.
     private actor Logs {
-        private var known: [URL: (log: URL, read: Date)] = [:]
+        private static let setting = "doingLogs"
+        private var known = UserDefaults.standard.dictionary(forKey: setting) as? [String: String] ?? [:]
+        private var asked: [String: Date] = [:]
 
         func log(for file: URL) async -> URL? {
             let folder = file.deletingLastPathComponent()
-            if let kept = known[folder], Date().timeIntervalSince(kept.read) < 600 { return kept.log }
+            if let path = known[folder.path], FileManager.default.fileExists(atPath: path) {
+                if asked[folder.path].map({ Date().timeIntervalSince($0) > 600 }) ?? true {
+                    asked[folder.path] = Date()
+                    Task { await ask(file, folder) }
+                }
+                return URL(filePath: path)
+            }
+            return await ask(file, folder)
+        }
+
+        @discardableResult private func ask(_ file: URL, _ folder: URL) async -> URL? {
             guard let data = await output(file, ["config", "get", "--output", "raw", "doing_file"]) else { return nil }
             let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !path.isEmpty else { return nil }
             let log = URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: folder).absoluteURL
-            known[folder] = (log, Date())
+            asked[folder.path] = Date()
+            if known[folder.path] != log.path {
+                known[folder.path] = log.path
+                UserDefaults.standard.set(known, forKey: Self.setting)
+            }
             return log
         }
     }

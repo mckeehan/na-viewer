@@ -25,7 +25,7 @@ final class WebServer {
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let sidebar: SidebarStore
     @ObservationIgnored private let calendars: Calendars
-    /// What `doing` said lately, by day, since phones ask again every half minute and it takes a second.
+    /// What was logged, by day, as read lately, since phones ask again every half minute and `doing` takes a second when the log can’t be read directly.
     @ObservationIgnored private var logs: [String: (read: Date, log: Log)] = [:]
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var connections: [ObjectIdentifier: NWConnection] = [:]
