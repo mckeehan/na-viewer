@@ -268,6 +268,14 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(try Query("@today or @due < tomorrow").evaluate(o, now: now).sorted(), [0, 1, 2, 4])
     }
 
+    func testADayWithATime() {
+        // A Wednesday.
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 15))!
+        XCTAssertEqual(["tomorrow 5pm", "monday 17:00", "fri at 9:30 am", "Today 12am", "next week 12 pm", "2026-12-30 8:15"].map { TagDate.upcoming($0, now: now)?.text },
+                       ["2026-12-24 17:00", "2026-12-28 17:00", "2026-12-25 09:30", "2026-12-23 00:00", "2026-12-28 12:00", "2026-12-30 08:15"])
+        XCTAssertEqual(["friday 25:00", "friday 13pm", "friday 5", "someday 5pm", "tomorrow 9:75", "5pm"].map { TagDate.upcoming($0, now: now)?.text }, [nil, nil, nil, nil, nil, nil])
+    }
+
     func testTypedDatesLookAhead() {
         // now is a Wednesday
         XCTAssertEqual(["monday", "tue", "wednesday", "friday", "yesterday", "2026-12-21", "tomorrow", "december"].map { TagDate.upcoming($0, now: now)?.text },

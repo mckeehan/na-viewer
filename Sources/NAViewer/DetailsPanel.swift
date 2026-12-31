@@ -46,7 +46,7 @@ struct DetailsPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Note").textFont(.headline)
                     CommitEditor(value: file.outline.note(of: item.id)) { text in update { .note($0, text) } }
-                    ForEach(links, id: \.self) { Link($0.absoluteString, destination: $0).lineLimit(1).truncationMode(.middle).help($0.absoluteString) }
+                    LinkList(text: item.text + "\n" + file.outline.note(of: item.id))
                 }
                 Divider()
                 HStack {
@@ -211,9 +211,15 @@ struct DetailsPanel: View {
             }
         }
     }
+}
+
+/// The addresses written out in a text, to click.
+struct LinkList: View {
+    let text: String
+
+    var body: some View { ForEach(links, id: \.self) { Link($0.absoluteString, destination: $0).lineLimit(1).truncationMode(.middle).help($0.absoluteString) } }
 
     private var links: [URL] {
-        let text = item.text + "\n" + file.outline.note(of: item.id)
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
         var seen = Set<URL>()
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
@@ -230,6 +236,8 @@ struct DateRow: View {
     let text: String?
     var isDone = false
     var prompt = "None"
+    /// What the clear button does, when there is no tag to name.
+    var clearHelp: String?
     let error: (String) -> Void
     /// Nil removes the tag.
     let set: (String?) -> Void
@@ -270,7 +278,7 @@ struct DateRow: View {
                 step("+1w") { (date ?? today).adding(.day, 7) }
                 step("+1m") { (date ?? today).adding(.month, 1) }
                 Button { set(nil) } label: { Image(systemName: "xmark").frame(maxWidth: .infinity, minHeight: 20).contentShape(Rectangle()) }
-                    .disabled(text == nil && prompt == "None").help("Remove @\(tag)").accessibilityLabel("Clear \(label)")
+                    .disabled(text == nil && prompt == "None").help(clearHelp ?? "Remove @\(tag)").accessibilityLabel("Clear \(label)")
             }
             .buttonStyle(.plain)
             .textFont(.callout)
@@ -439,7 +447,7 @@ struct CommitField: View {
 }
 
 /// The same for the note, where Return starts a new line.
-private struct CommitEditor: View {
+struct CommitEditor: View {
     @Environment(\.theme) private var theme
     let value: String
     let commit: (String) -> Void

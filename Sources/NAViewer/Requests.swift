@@ -54,7 +54,7 @@ struct Requests: ViewModifier {
             .focusedSceneValue(\.itemRequests, ItemRequests(
                 project: { library.request = .project(nil) },
                 subtask: selection.count == 1 && library.find(selection[0])?.item.type == .task ? { library.request = .subtask(selection[0]) } : nil,
-                delete: selection.isEmpty ? nil : { library.request = .delete(selection) }))
+                delete: !selection.isEmpty ? { library.request = .delete(selection) } : library.reminders.chosen.map { chosen in { library.reminders.deleting = chosen } }))
             .sheet(isPresented: Binding(get: { if case .delete = library.request { false } else { library.request != nil } }, set: { if !$0 { library.request = nil } })) {
                 switch library.request {
                 case .project(let parent): NewProjectSheet(library: library, files: files, parent: parent)

@@ -95,6 +95,8 @@ struct ContentView: View {
                 DetailsPanel(library: library, selection: one, file: found.file, item: found.item) { selection = [] }
                     .id(one.id)
                     .panelWidth(detailsWidth)
+            } else {
+                ReminderPanel(library: library, width: $detailsWidth)
             }
         }
         .navigationTitle(title)
@@ -102,17 +104,17 @@ struct ContentView: View {
         .toolbar {
             Button("New Action", systemImage: "plus") { newDue = nil; adding = true }
                 .keyboardShortcut("n")
-                .help("Add a next action (⌘N)")
-                .disabled(files.isEmpty)
+                .help(isReminders ? "Add a reminder (⌘N)" : "Add a next action (⌘N)")
+                .disabled(files.isEmpty && !isReminders)
             if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isAgenda && !isReminders ? $focus : .constant(nil), due: $newDue)
+            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isAgenda && !isReminders ? $focus : .constant(nil), due: $newDue, addsReminder: isReminders)
         }
         .alert("Couldn’t Make the Change", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
         .modifier(Requests(library: library, files: files, selection: $selection))
-        .modifier(ShowsReminders(reminders: library.reminders))
+        .modifier(ShowsReminders(library: library, view: selectedView, selection: $selection))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
             if !isAll, files.isEmpty, view == nil, !isReview, !isAgenda, !isReminders { selectedFile = Self.allFiles }
@@ -286,48 +288,65 @@ struct AddActionSheet: View {
     @Binding var focus: String?
     /// A day to make it due, unless the user clears it.
     @Binding var due: Date?
+    /// Starts with a list of Reminders rather than a file.
+    var addsReminder = false
     @Environment(\.dismiss) private var dismiss
     @State private var isDue = true
     @State private var text = ""
-    @State private var fileID: URL?
+    @State private var target: AddTarget?
     @State private var project = ""
     @State private var atEnd = false
+    /// When a reminder is due, in words.
+    @State private var typedDue = ""
+    @State private var problem: String?
 
-    private var file: TodoFile? { files.first { $0.url == fileID } ?? files.first }
+    private var lists: [Source] { library.reminders.writable }
+    /// The list chosen, if it isn't a file.
+    private var list: String? { if case .list(let id) = target { id } else { nil } }
+    private var file: TodoFile? { files.first { .file($0.url) == target } ?? files.first }
     private var inboxPath: String { file.flatMap { f in f.outline.inbox.map { f.outline.path(of: $0.id) } } ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("New Action").textFont(.headline)
+            Text(list == nil ? "New Action" : "New Reminder").textFont(.headline)
             Form {
-                TextField("Action", text: $text, prompt: Text("What to do, with any @tags"))
-                if files.count > 1 {
-                    Picker("File", selection: Binding(get: { file?.url }, set: { fileID = $0; project = inboxPath })) {
-                        ForEach(files) { Text($0.name).tag(Optional($0.url)) }
+                TextField(list == nil ? "Action" : "Reminder", text: $text, prompt: Text(list == nil ? "What to do, with any @tags" : "What to do"))
+                if files.count + lists.count > 1 {
+                    Picker(lists.isEmpty ? "File" : "Add to", selection: Binding(get: { target ?? file.map { .file($0.url) } }, set: { target = $0; project = inboxPath; problem = nil })) {
+                        AddTargets(files: files, lists: lists)
                     }
                 }
-                Picker("Project", selection: $project) {
-                    if inboxPath.isEmpty { Text("Inbox (new)").tag("") }
-                    ForEach(choices, id: \.path) { Text($0.label).tag($0.path) }
+                if list == nil {
+                    Picker("Project", selection: $project) {
+                        if inboxPath.isEmpty { Text("Inbox (new)").tag("") }
+                        ForEach(choices, id: \.path) { Text($0.label).tag($0.path) }
+                    }
+                    Picker("Position", selection: $atEnd) {
+                        Text("Top").tag(false)
+                        Text("Bottom").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                } else {
+                    TextField("Due", text: $typedDue, prompt: Text("tomorrow, fri 17:00, next week…"))
                 }
-                Picker("Position", selection: $atEnd) {
-                    Text("Top").tag(false)
-                    Text("Bottom").tag(true)
-                }
-                .pickerStyle(.segmented)
-                if let due { Toggle("Due \(due.formatted(.dateTime.weekday(.wide).month().day()))", isOn: $isDue) }
+                if list == nil, let due { Toggle("Due \(due.formatted(.dateTime.weekday(.wide).month().day()))", isOn: $isDue) }
             }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                Text("@na is added for you.").textFont(.caption).foregroundStyle(.secondary)
+                Text(list == nil ? "@na is added for you." : "It goes to Apple Reminders, not a todo file.").textFont(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add", action: add).keyboardShortcut(.defaultAction)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || (list == nil && file == nil))
             }
         }
         .padding(20)
         .frame(width: 480)
-        .onAppear { project = focus ?? inboxPath }
+        .onAppear {
+            project = focus ?? inboxPath
+            if let due { typedDue = TagDate(due, hasTime: false).text }
+            if addsReminder { target = (library.reminders.chosen.map(\.listID).flatMap { id in lists.first { $0.id == id }?.id } ?? library.reminders.usualList).map(AddTarget.list) }
+        }
     }
 
     private var choices: [(path: String, label: String)] {
@@ -339,6 +358,13 @@ struct AddActionSheet: View {
     }
 
     private func add() {
+        if let list {
+            do {
+                try library.add(AppleReminders.Fields(title: text, typedDue: typedDue, list: list))
+                dismiss()
+            } catch { problem = error.localizedDescription }
+            return
+        }
         guard let file else { return }
         let target = file.outline.project(at: project).map { file.outline.items[$0] }
         var text = text

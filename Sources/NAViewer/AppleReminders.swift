@@ -10,14 +10,15 @@ struct AppleReminder: Identifiable, Equatable {
     let due: TagDate?
     /// 1 is the highest and 9 the lowest. 0 is none.
     let priority: Int
-    let repeats: Bool
+    /// How often it repeats, such as “Every 2 weeks”.
+    let repeats: String?
     let created: Date
     let list: String
     let listID: String
     let color: Color
 }
 
-/// Shows what is in the Reminders app and ticks it off there, once the user turns that on. Nothing is copied to the todo files.
+/// Shows and changes what is in the Reminders app, once the user turns that on. Nothing is copied to the todo files.
 /// Not to be confused with `Reminders`, the notifications about what is due in those.
 @MainActor @Observable
 final class AppleReminders {
@@ -32,7 +33,22 @@ final class AppleReminders {
     private(set) var all: [Source] = []
     private(set) var hidden = Set(UserDefaults.standard.stringArray(forKey: AppleReminders.hiddenKey) ?? [])
 
-    @ObservationIgnored private var store: EKEventStore?
+    /// The one whose details are shown.
+    var selected: String?
+    var chosen: AppleReminder? { selected.flatMap { id in open.first { $0.id == id } } }
+    /// The one the user is asked about.
+    var deleting: AppleReminder?
+    /// The lists that new ones can go to.
+    var writable: [Source] { all.filter { $0.isWritable && !hidden.contains($0.id) } }
+    /// Where new ones go at first: the list Reminders uses, if it is shown.
+    var usualList: String? {
+        let usual = store?.defaultCalendarForNewReminders()?.calendarIdentifier
+        return (writable.first { $0.id == usual } ?? writable.first)?.id
+    }
+
+    /// The new identifiers of those that were deleted and made again by undo or redo.
+    @ObservationIgnored var renamed: [String: String] = [:]
+    @ObservationIgnored private(set) var store: EKEventStore?
     @ObservationIgnored private var isOn = false
     @ObservationIgnored private var observer: NSObjectProtocol?
     /// Counts the readings, since an earlier one can finish after a later one.
@@ -69,11 +85,11 @@ final class AppleReminders {
         load()
     }
 
-    private func load() {
+    func load() {
         guard let store else { return }
         reading += 1
         let this = reading, lists = store.calendars(for: .reminder)
-        let sources = lists.map { Source(id: $0.calendarIdentifier, title: $0.title, account: $0.source?.title ?? "", color: Color(nsColor: $0.color)) }
+        let sources = lists.map { Source(id: $0.calendarIdentifier, title: $0.title, account: $0.source?.title ?? "", color: Color(nsColor: $0.color), isWritable: $0.allowsContentModifications) }
             .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
         if all != sources { all = sources }
         let shown = lists.filter { !hidden.contains($0.calendarIdentifier) }
@@ -91,91 +107,25 @@ final class AppleReminders {
 
     private nonisolated static func read(_ reminder: EKReminder) -> AppleReminder {
         AppleReminder(id: reminder.calendarItemIdentifier, title: reminder.title ?? "Untitled", note: reminder.notes ?? "", due: due(reminder),
-                      priority: reminder.priority, repeats: reminder.hasRecurrenceRules, created: reminder.creationDate ?? .distantPast,
+                      priority: reminder.priority, repeats: reminder.recurrenceRules?.first.map(words), created: reminder.creationDate ?? .distantPast,
                       list: reminder.calendar?.title ?? "", listID: reminder.calendar?.calendarIdentifier ?? "",
                       color: reminder.calendar.map { Color(nsColor: $0.color) } ?? .gray)
     }
 
-    private nonisolated static func due(_ reminder: EKReminder) -> TagDate? {
+    private nonisolated static func words(_ rule: EKRecurrenceRule) -> String {
+        let unit = switch rule.frequency {
+        case .daily: "day"
+        case .weekly: "week"
+        case .monthly: "month"
+        case .yearly: "year"
+        @unknown default: "time"
+        }
+        return rule.interval == 1 ? "Every \(unit)" : "Every \(rule.interval) \(unit)s"
+    }
+
+    nonisolated static func due(_ reminder: EKReminder) -> TagDate? {
         guard let parts = reminder.dueDateComponents, let date = Calendar.current.date(from: parts) else { return nil }
         return TagDate(parts.hour == nil ? Calendar.current.startOfDay(for: date) : date, hasTime: parts.hour != nil)
-    }
-
-    // MARK: Ticking off
-
-    /// A reminder that was ticked off here, with what it takes to undo that.
-    struct Ticked {
-        let id: String
-        let title: String
-        fileprivate let list: String
-        fileprivate let before: Dates
-        fileprivate let after: Dates
-        /// Reminders moves a repeating one to its next date instead, and leaves a finished copy behind.
-        fileprivate let movedOn: Bool
-        /// When it is due next, if it repeats.
-        var next: TagDate? { movedOn ? after.shown : nil }
-    }
-
-    fileprivate struct Dates {
-        let shown: TagDate?, due: DateComponents?, start: DateComponents?, alarms: [Date?]
-
-        init(_ reminder: EKReminder) {
-            (shown, due, start) = (AppleReminders.due(reminder), reminder.dueDateComponents, reminder.startDateComponents)
-            alarms = (reminder.alarms ?? []).map(\.absoluteDate)
-        }
-
-        func put(back reminder: EKReminder) {
-            reminder.startDateComponents = start
-            reminder.dueDateComponents = due
-            guard let now = reminder.alarms, now.count == alarms.count else { return }
-            // The date of an alarm moves with the reminder. One for a place, or some time before, needs nothing.
-            for (alarm, date) in zip(now, alarms) where alarm.absoluteDate != nil && date != nil { alarm.absoluteDate = date }
-        }
-    }
-
-    func tick(_ id: String) throws -> Ticked {
-        let (store, reminder) = try find(id)
-        guard !reminder.isCompleted else { throw EditError("That reminder is finished already.") }
-        let before = Dates(reminder)
-        reminder.isCompleted = true
-        try save(reminder, store)
-        return Ticked(id: id, title: reminder.title ?? "Untitled", list: reminder.calendar.calendarIdentifier, before: before, after: Dates(reminder), movedOn: !reminder.isCompleted)
-    }
-
-    /// Makes a reminder as it was before it was ticked off, unless it has been changed since.
-    func untick(_ ticked: Ticked) async throws {
-        let (store, reminder) = try find(ticked.id)
-        guard reminder.isCompleted != ticked.movedOn, Dates(reminder).shown == ticked.after.shown else {
-            throw EditError("“\(ticked.title)” has changed in Reminders since, so it was left as it is.")
-        }
-        if ticked.movedOn { ticked.before.put(back: reminder) } else { reminder.isCompleted = false }
-        try save(reminder, store)
-        guard ticked.movedOn, let list = store.calendar(withIdentifier: ticked.list) else { return }
-        // The finished copy would otherwise say it was done. Only the newest that matches in everything can be it.
-        let since = store.predicateForCompletedReminders(withCompletionDateStarting: Date(timeIntervalSinceNow: -86400), ending: nil, calendars: [list])
-        let copy: String? = await withCheckedContinuation { done in
-            store.fetchReminders(matching: since) { found in
-                done.resume(returning: (found ?? []).filter {
-                    $0.calendarItemIdentifier != ticked.id && $0.isCompleted && ($0.title ?? "Untitled") == ticked.title && Self.due($0) == ticked.before.shown
-                }.max { ($0.completionDate ?? .distantPast) < ($1.completionDate ?? .distantPast) }?.calendarItemIdentifier)
-            }
-        }
-        if let copy, let old = store.calendarItem(withIdentifier: copy) as? EKReminder { try? store.remove(old, commit: true) }
-        load()
-    }
-
-    private func find(_ id: String) throws -> (EKEventStore, EKReminder) {
-        guard let store, !isDenied else { throw EditError("NA Viewer can’t reach your reminders. Check that they are turned on in Settings.") }
-        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder, reminder.refresh() else { throw EditError("That reminder is no longer there.") }
-        return (store, reminder)
-    }
-
-    private func save(_ reminder: EKReminder, _ store: EKEventStore) throws {
-        do { try store.save(reminder, commit: true) } catch {
-            reminder.reset()
-            throw error
-        }
-        load()
     }
 
     static func openSystemSettings() {

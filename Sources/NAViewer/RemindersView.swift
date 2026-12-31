@@ -22,7 +22,7 @@ struct RemindersView: View {
                 let due = open.count { $0.isDue(library.now) }
                 Text("\(open.count) open" + (due > 0 ? " · \(due) due" : "")).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button("Open Reminders", systemImage: "arrow.up.forward.app", action: AppleReminders.openApp).help("Add and change them in Apple’s Reminders app")
+                Button("Open Reminders", systemImage: "arrow.up.forward.app", action: AppleReminders.openApp).help("Open Apple’s Reminders app")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -103,23 +103,33 @@ struct ReminderRow: View {
                 if let summary { summary.font(.system(size: fontSize * 0.85)).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            if reminder.repeats { Image(systemName: "repeat").font(.system(size: fontSize * 0.85)).foregroundStyle(.secondary).help("Repeats").accessibilityLabel("Repeats") }
+            if let rule = reminder.repeats { Image(systemName: "repeat").font(.system(size: fontSize * 0.85)).foregroundStyle(.secondary).help(rule).accessibilityLabel("Repeats: \(rule)") }
         }
         .font(theme.font(fontSize))
         .tint(theme.linkColor)
         .padding(.vertical, 6)
         .padding(.trailing, 6)
+        .background(isSelected ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
         .padding(.leading, 8)
-        .help(reminder.note)
+        .contentShape(Rectangle())
+        .onTapGesture { select() }
         .contextMenu {
+            Button("Show Details", action: select)
             Button("Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(reminder.title, forType: .string)
             }
             Button("Open Reminders", action: AppleReminders.openApp)
+            Divider()
+            Button("Delete…") { library.reminders.deleting = reminder }
         }
+        .accessibilityAction(named: "Show Details", select)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .disabled(library.isBusy)
     }
+
+    private var isSelected: Bool { library.reminders.chosen?.id == reminder.id }
+    private func select() { library.reminders.selected = reminder.id }
 
     /// As in the Reminders app.
     private var marks: String {
@@ -162,13 +172,26 @@ struct RemindersDenied: View {
     }
 }
 
-/// Reads the reminders while the setting is on.
+/// Reads the reminders while the setting is on, and looks after the one selected.
 struct ShowsReminders: ViewModifier {
-    let reminders: AppleReminders
+    let library: Library
+    /// The view on screen.
+    let view: String
+    /// The actions selected. Only one of the two has details at a time.
+    @Binding var selection: [Selection]
     @AppStorage(AppleReminders.setting) private var isOn = false
+    private var reminders: AppleReminders { library.reminders }
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: view) { reminders.selected = nil }
+            .onChange(of: reminders.selected) { _, new in if new != nil { selection = [] } }
+            .onChange(of: selection.isEmpty) { _, isEmpty in if !isEmpty { reminders.selected = nil } }
+            .alert(reminders.deleting.map { "Delete “\($0.title)”?" } ?? "", isPresented: Binding(get: { reminders.deleting != nil }, set: { if !$0 { reminders.deleting = nil } }),
+                   presenting: reminders.deleting) { reminder in
+                Button("Delete", role: .destructive) { library.delete(reminder) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("It is deleted from Reminders on all your devices. Undo brings it back, but without any tags, subtasks or images it has there.") }
             .task(id: isOn) { await reminders.show(isOn) }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // They may have been allowed in System Settings meanwhile.

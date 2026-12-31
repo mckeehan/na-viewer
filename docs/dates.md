@@ -5,6 +5,7 @@ Select an action, and set its dates in the details panel. You can pick from the 
 | Type | For |
 | --- | --- |
 | `today`, `tomorrow` | That day |
+| `friday 17:00`, `tomorrow 5pm` | That day, at that time |
 | `fri` | The coming Friday |
 | `next week` | Monday of next week |
 | `today +3 days` | Three days from now |

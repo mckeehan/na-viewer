@@ -28,11 +28,25 @@ public struct TagDate: Equatable {
 
     /// Reads a date typed for something to come. A weekday means the next one; in searches it can be one already past this week.
     public static func upcoming(_ typed: String, now: Date = Date()) -> TagDate? {
-        guard let date = TagDate(typed, now: now) else { return nil }
+        guard let date = TagDate(typed, now: now) else { return dayAndTime(typed, now: now) }
         let isOneWord = typed.trimmingCharacters(in: .whitespaces).allSatisfy(\.isLetter)
         let isWeekday = Calendar(identifier: .gregorian).dateComponents([.day], from: date.date, to: now).day.map { (1...6).contains($0) } ?? false
         guard isOneWord, isWeekday, typed.trimmingCharacters(in: .whitespaces).lowercased() != "yesterday", date.isPast(now) else { return date }
         return date.adding(.day, 7)
+    }
+
+    /// A day in words followed by a time, such as `friday 17:00` or `tomorrow at 5pm`.
+    private static func dayAndTime(_ typed: String, now: Date) -> TagDate? {
+        guard let match = typed.lowercased().trimmingCharacters(in: .whitespaces).wholeMatch(of: #/(.+?)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/#),
+              match.output.3 != nil || match.output.4 != nil, var hour = Int(match.output.2),
+              let day = TagDate(String(match.output.1), now: now).flatMap({ _ in upcoming(String(match.output.1), now: now) }), !day.hasTime else { return nil }
+        if let half = match.output.4 {
+            guard (1...12).contains(hour) else { return nil }
+            hour = hour % 12 + (half == "pm" ? 12 : 0)
+        }
+        let minute = match.output.3.flatMap { Int($0) } ?? 0
+        guard hour < 24, minute < 60 else { return nil }
+        return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day.date).map { TagDate($0, hasTime: true) }
     }
 
     /// How the date is written in the file.

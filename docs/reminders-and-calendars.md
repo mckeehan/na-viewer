@@ -19,9 +19,14 @@ Keep some things in Apple's Reminders app? Turn on **Settings > Reminders > Show
 - **[Agenda](agenda.md)** shows those due that day, and on today what is overdue, with the name of their list.
 - **Reminders** in the left panel shows everything still to be done, by list. The number on it is how many are due today or overdue.
 
-Click the circle to finish one. That finishes it in Reminders, on all your devices. You can undo it, as with any [change](actions.md). A reminder that repeats moves to its next date.
+- **Finish** one by clicking its circle. One that repeats moves to its next date.
+- **Change** one by clicking it. The details panel has its title, date, priority, list and note.
+- **Add** one with ⌘N while you are in Reminders. Elsewhere, choose a list under **Add to**, also in [quick capture](capture.md). Type the date in words, such as `tomorrow` or `friday 17:00`.
+- **Delete** one with ⌘⌫, or from its details.
 
-Reminders stay in the Reminders app. They aren't copied to your todo files, so `na` and your searches don't find them. To add or change one, use the Reminders app; **Open Reminders** takes you there. The phone app doesn't show them.
+What you do here happens in Reminders, on all your devices. You can undo it, as with any [change](actions.md#deleting-and-undoing). A reminder you deleted comes back without the tags, subtasks and images it had in Reminders.
+
+Reminders stay in the Reminders app. They aren't copied to your todo files, so `na` and your searches don't find them. For tags, subtasks, images, and how one repeats, use the Reminders app; **Open Reminders** takes you there. The phone app doesn't show them.
 
 ## Calendars
 

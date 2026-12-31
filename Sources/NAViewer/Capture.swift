@@ -80,7 +80,7 @@ private struct CaptureView: View {
     let library: Library
     let close: () -> Void
     @State private var text = ""
-    @State private var fileID: URL?
+    @State private var target: AddTarget?
     /// As na writes it, such as `Home:Garden`. Empty for the Inbox.
     @State private var project = ""
     @State private var due = ""
@@ -90,7 +90,10 @@ private struct CaptureView: View {
     @State private var isAdding = false
     @FocusState private var isTyping: Bool
 
-    private var file: TodoFile? { library.files.first { $0.url == fileID } ?? Capture.file(in: library) }
+    private var lists: [Source] { library.reminders.writable }
+    /// The list of Reminders chosen, if it isn't a file.
+    private var list: String? { if case .list(let id) = target, lists.contains(where: { $0.id == id }) { id } else { nil } }
+    private var file: TodoFile? { library.files.first { .file($0.url) == target } ?? Capture.file(in: library) }
     private var projects: [String] {
         guard let outline = file?.outline else { return [] }
         return outline.projects.filter { $0.id != outline.inbox?.id && outline.isLive($0.id) && !outline.isRecord($0.id) }.map { outline.naPath(of: $0.id) }
@@ -98,25 +101,29 @@ private struct CaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("New action, with any @tags", text: $text).textFieldStyle(.plain).font(.title2).focused($isTyping)
+            TextField(list == nil ? "New action, with any @tags" : "New reminder", text: $text).textFieldStyle(.plain).font(.title2).focused($isTyping)
             Divider()
             HStack {
-                Picker("Todo file", selection: Binding(get: { file?.url }, set: { fileID = $0; project = "" })) {
-                    ForEach(library.files) { Text($0.name).tag(Optional($0.url)) }
+                Picker("Add to", selection: Binding(get: { list.map(AddTarget.list) ?? file.map { .file($0.url) } }, set: { target = $0; project = ""; problem = nil })) {
+                    AddTargets(files: library.files, lists: lists)
                 }
-                Picker("Project", selection: $project) {
-                    Text("Inbox").tag("")
-                    ForEach(projects, id: \.self) { Text($0.replacingOccurrences(of: ":", with: " › ")).tag($0) }
+                if list == nil {
+                    Picker("Project", selection: $project) {
+                        Text("Inbox").tag("")
+                        ForEach(projects, id: \.self) { Text($0.replacingOccurrences(of: ":", with: " › ")).tag($0) }
+                    }
                 }
             }
             .labelsHidden()
             HStack {
                 TextField("Due", text: $due, prompt: Text("Due: tomorrow, fri, next week…")).textFieldStyle(.roundedBorder).frame(width: 200)
-                Toggle("Today", isOn: $isToday)
-                Toggle("Flagged", isOn: $isFlagged)
+                if list == nil {
+                    Toggle("Today", isOn: $isToday)
+                    Toggle("Flagged", isOn: $isFlagged)
+                }
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Add", action: add).keyboardShortcut(.defaultAction).disabled(isAdding || text.allSatisfy(\.isWhitespace) || file == nil)
+                Button("Add", action: add).keyboardShortcut(.defaultAction).disabled(isAdding || text.allSatisfy(\.isWhitespace) || (file == nil && list == nil))
             }
             .toggleStyle(.button)
             if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
@@ -131,6 +138,13 @@ private struct CaptureView: View {
     }
 
     private func add() {
+        if let list {
+            do {
+                try library.add(AppleReminders.Fields(title: text, typedDue: due, list: list))
+                finish()
+            } catch { problem = error.localizedDescription }
+            return
+        }
         guard let file, !isAdding else { return }
         let addition = WebAddition(file: file.url.path, text: text, project: projects.contains(project) ? project : nil, due: due, isToday: isToday, isFlagged: isFlagged)
         isAdding = true
@@ -139,10 +153,14 @@ private struct CaptureView: View {
             do {
                 try await library.whenFree()
                 _ = try await library.make(try addition.edit(in: (library.files.first { $0.url == file.url } ?? file).outline, at: .start), on: file.url)
-                (text, due, isToday, isFlagged, fileID, project, problem) = ("", "", false, false, nil, "", nil)
-                close()
+                finish()
             } catch { problem = error.localizedDescription }
         }
+    }
+
+    private func finish() {
+        (text, due, isToday, isFlagged, target, project, problem) = ("", "", false, false, nil, "", nil)
+        close()
     }
 }
 

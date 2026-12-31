@@ -9,6 +9,8 @@ Add an action without leaving the app you are in.
 
 **Captured actions go to** sets the file whose Inbox new actions land in.
 
+If you show [Apple Reminders](reminders-and-calendars.md#apple-reminders), you can choose one of its lists instead of a todo file.
+
 NA Viewer has to be running. Once you set a shortcut, closing its window no longer quits it. If another app already uses the shortcut, Settings says so.
 
 To capture from an iPhone, see [An iPhone Shortcut](phone.md#an-iphone-shortcut).

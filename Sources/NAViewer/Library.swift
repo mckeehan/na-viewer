@@ -76,8 +76,8 @@ final class Library {
         var finished: Int?
         /// The step to offer as the next action, when this change closed the last one in its project.
         var following: Item?
-        /// The reminder this ticked off in Apple's Reminders app. Such a change has no files.
-        var reminder: AppleReminders.Ticked?
+        /// What this did in Apple's Reminders app. Such a change has no files.
+        var reminder: AppleReminders.Step?
     }
 
     /// The step after the action just closed, while it is still as it was then.
@@ -252,8 +252,8 @@ final class Library {
         guard let change = lastChange else { return }
         isBusy = true
         defer { isBusy = false }
-        if let ticked = change.reminder {
-            try await reach(change) { try await reminders.untick(ticked) }
+        if let step = change.reminder {
+            try await reach(change) { try await reminders.undo(step) }
             history.stepBack()
             return tell(Notice(change: change, isUndone: true))
         }
@@ -271,8 +271,8 @@ final class Library {
         guard let change = history.undone.last else { return }
         isBusy = true
         defer { isBusy = false }
-        if let ticked = change.reminder {
-            try await reach(change) { _ = try reminders.tick(ticked.id) }
+        if let step = change.reminder {
+            try await reach(change) { try reminders.redo(step) }
             history.stepForward()
             return tell(Notice(change: change))
         }
@@ -283,16 +283,6 @@ final class Library {
         var failed = false
         for (doing, url) in change.doing where await !Self.repeated(doing, at: change.made, for: url) { failed = true }
         if failed { throw EditError("The todo file was changed again, but its doing entry couldn’t be.") }
-    }
-
-    /// Finishes a reminder in Apple's Reminders app.
-    func tick(_ reminder: AppleReminder) {
-        guard !isBusy else { return }
-        do {
-            let ticked = try reminders.tick(reminder.id)
-            let next = ticked.next.map { " · next is \($0.relative(to: now))" } ?? ""
-            note(Change(files: [], summary: "Finished “\(ticked.title)” in Reminders\(next)", doing: [], reminder: ticked))
-        } catch { self.error = error.localizedDescription }
     }
 
     /// Changes a reminder back or again. One that can't be is forgotten, so that it doesn't stand in the way of other changes.

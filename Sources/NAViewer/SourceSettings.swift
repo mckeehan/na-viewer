@@ -6,6 +6,7 @@ struct Source: Identifiable, Equatable {
     let title: String
     let account: String
     let color: Color
+    var isWritable = true
 }
 
 /// Turns something from another app on, and chooses which of its calendars or lists it comes from.

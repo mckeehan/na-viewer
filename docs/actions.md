@@ -4,6 +4,8 @@
 
 Press ⌘N, or click **+**. Choose the project, and whether the action goes at its top or bottom. It is tagged `@na`, so it is in Next Actions right away.
 
+To add an Apple reminder instead, choose its list under **Add to**. This is there once you [show Apple Reminders](reminders-and-calendars.md#apple-reminders).
+
 To add one without leaving another app, see [Quick capture](capture.md).
 
 ## Starting and finishing
