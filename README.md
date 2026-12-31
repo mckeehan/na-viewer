@@ -2,9 +2,19 @@
 
 A Mac app for the todo files you keep with [na](https://github.com/ttscoff/na).
 
-`na` keeps next actions in plain TaskPaper files, one beside each project. NA Viewer gathers them all in one window, where you can see what's next, plan your day and change things. Your files stay plain text, and `na` keeps working just as before.
+`na` keeps next actions in plain TaskPaper files, one beside each project. NA Viewer gathers them all in one window, where you can see what's next, plan your day and change things. `na` keeps working just as before.
 
 ![Agenda shows a day's events, log and tasks](docs/images/agenda.png)
+
+## Why use it
+
+- **Your tasks are text files on your Mac.** They're TaskPaper files, with no account and no cloud service. Any text editor can open them, and they're still yours if you stop using the app.
+- **It does what I missed from OmniFocus.** Deferred actions, sequential projects, repeats and project reviews, which I couldn't find elsewhere for plain text files.
+- **Tasks stay beside the work.** Each project folder can have its own file, and you see them all in one window.
+- **Your day is on one page.** Calendar events, Apple Reminders, due actions and tasks, side by side.
+- **It can log your time.** If you use [doing](https://brettterpstra.com/projects/doing/), starting an action starts an entry there.
+- **It goes with you.** Your Mac serves a web app for your phone and iPad, which also works offline.
+- **It's free and open source.**
 
 ## Features
 
