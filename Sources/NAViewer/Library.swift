@@ -37,6 +37,8 @@ final class Library {
     private(set) var now = Date() { didSet { counts = [:] } }
     /// What `count` found since either of those changed. Every redraw of the left panel asks again.
     @ObservationIgnored fileprivate var counts: [String: Int] = [:]
+    /// What is in Apple's Reminders app, if the user wants it here.
+    let reminders = AppleReminders()
     var error: String?
     /// A dialog a row, a menu or a panel has asked for.
     var request: Request?
@@ -74,6 +76,8 @@ final class Library {
         var finished: Int?
         /// The step to offer as the next action, when this change closed the last one in its project.
         var following: Item?
+        /// The reminder this ticked off in Apple's Reminders app. Such a change has no files.
+        var reminder: AppleReminders.Ticked?
     }
 
     /// The step after the action just closed, while it is still as it was then.
@@ -248,6 +252,11 @@ final class Library {
         guard let change = lastChange else { return }
         isBusy = true
         defer { isBusy = false }
+        if let ticked = change.reminder {
+            try await reach(change) { try await reminders.untick(ticked) }
+            history.stepBack()
+            return tell(Notice(change: change, isUndone: true))
+        }
         try swap(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }, "undoing")
         history.stepBack()
         tell(Notice(change: change, isUndone: true))
@@ -262,6 +271,11 @@ final class Library {
         guard let change = history.undone.last else { return }
         isBusy = true
         defer { isBusy = false }
+        if let ticked = change.reminder {
+            try await reach(change) { _ = try reminders.tick(ticked.id) }
+            history.stepForward()
+            return tell(Notice(change: change))
+        }
         try swap(change.files, "redoing")
         history.stepForward()
         tell(Notice(change: change))
@@ -269,6 +283,25 @@ final class Library {
         var failed = false
         for (doing, url) in change.doing where await !Self.repeated(doing, at: change.made, for: url) { failed = true }
         if failed { throw EditError("The todo file was changed again, but its doing entry couldn’t be.") }
+    }
+
+    /// Finishes a reminder in Apple's Reminders app.
+    func tick(_ reminder: AppleReminder) {
+        guard !isBusy else { return }
+        do {
+            let ticked = try reminders.tick(reminder.id)
+            let next = ticked.next.map { " · next is \($0.relative(to: now))" } ?? ""
+            note(Change(files: [], summary: "Finished “\(ticked.title)” in Reminders\(next)", doing: [], reminder: ticked))
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// Changes a reminder back or again. One that can't be is forgotten, so that it doesn't stand in the way of other changes.
+    private func reach(_ change: Change, _ work: () async throws -> Void) async throws {
+        do { try await work() } catch {
+            history.forget { $0.id == change.id }
+            notice = nil
+            throw error
+        }
     }
 
     /// Replaces files that are still as they were left.

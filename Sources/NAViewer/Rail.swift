@@ -7,6 +7,7 @@ struct Rail: View {
     let sidebar: SidebarStore
     @Binding var selection: String
     @State private var showingMore = false
+    @AppStorage(AppleReminders.setting) private var showsReminders = false
     @AppStorage(ReviewView.setting) private var usual = ReviewView.usualAtFirst
 
     @Environment(\.textScale) private var scale
@@ -31,6 +32,8 @@ struct Rail: View {
         + [Entry(id: ContentView.tags, title: "Tags", icon: "tag.fill", color: .purple, help: "Tags from every todo file")]
         + [Entry(id: ReviewView.id, title: "Review", icon: "cup.and.saucer.fill", color: .brown, count: library.reviews(every: usual).count(where: \.review.isDue),
                  help: "Projects to look over")]
+        + (showsReminders ? [Entry(id: RemindersView.id, title: "Reminders", icon: "list.bullet.circle.fill", color: .orange,
+                                   count: library.reminders.open.count(where: { $0.isDue(library.now) }), help: "Apple Reminders. The number is those due today or overdue.")] : [])
         + (current.map { [entry($0)] } ?? [])
     }
 

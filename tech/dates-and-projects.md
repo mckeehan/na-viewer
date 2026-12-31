@@ -64,3 +64,11 @@ With `followsUp` on in the app's settings, `Elsewhere.swift` compares each file 
 ## Reminders
 
 The next 60 are handed to macOS, as it limits how many an app can have waiting. Items due at the same moment share one.
+
+## Apple Reminders
+
+- `AppleReminders` reads and changes them through EventKit. `Reminders`, despite its name, is the notifications above.
+- They are read again whenever EventKit says something changed. Nothing is kept by the app except which lists are hidden.
+- Ticking off a repeating reminder doesn't finish it: Reminders moves it, and its alarm, to the next date and leaves a finished copy under a new identifier. Undo puts the dates back and removes that copy, found by its list, title and due date.
+- Undo and redo share the history of the todo files. A change to a reminder has no files. If the reminder was changed meanwhile, it is left alone and the change is forgotten.
+- EventKit doesn't offer tags, subtasks, sections or the order within a list.

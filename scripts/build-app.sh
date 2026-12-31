@@ -22,6 +22,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Agenda shows your calendar events beside the actions due each day. They are only read.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Your reminders are shown beside your actions, and you can tick them off. They stay in Reminders.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>local.na-viewer.search</string>

@@ -17,7 +17,7 @@ An action can have two dates. Say you have to renew your passport by March 1, bu
 
 ## Due
 
-The date something has to be done, with a time if it matters. On that day the action is in Today and in [Agenda](agenda.md); after it, it is marked overdue. You can get [a reminder](reminders-and-calendars.md#reminders) too.
+The date something has to be done, with a time if it matters. On that day the action is in Today and in [Agenda](agenda.md); after it, it is marked overdue. You can get [a reminder](reminders-and-calendars.md#reminders-about-your-actions) too.
 
 ## Putting something off
 

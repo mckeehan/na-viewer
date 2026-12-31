@@ -41,7 +41,7 @@ struct AgendaView: View {
     var body: some View {
         let files = library.files
         let day = day
-        let lines = AgendaLine.lines(files.map(\.outline), calendars.events, on: day, now: library.now)
+        let lines = AgendaLine.lines(files.map(\.outline), calendars.events, library.reminders.open, on: day, now: library.now)
         let rows = sidebar.rows(library.savedSearches).filter { $0.problem == nil }
         let chosen = AgendaLine.search(rows, chosenSearch)
         let tasks = chosen.map { tasks($0.view, files) } ?? []
@@ -64,6 +64,7 @@ struct AgendaView: View {
                     } content: {
                         agenda(lines, files, listed, selected)
                         if !showsEvents || calendars.isDenied { calendarNote }
+                        if library.reminders.isDenied { RemindersDenied().padding(.horizontal, 12).padding(.top, 10) }
                     }
                     if usesDoing {
                         DoingDay(day: day, today: today, minute: library.now, isBusy: library.isBusy, fontSize: fontSize, isFolded: $foldsDoing)
@@ -189,6 +190,7 @@ struct AgendaView: View {
         let title = switch next {
         case .event(let event, _): Text(event.title).foregroundStyle(EventColor(color: event.color))
         case .entry(let entry): Text(files[entry.file].outline.items[entry.item].plainTitle)
+        case .reminder(let reminder, _): Text(reminder.title)
         }
         return Text(time.formatted(date: .omitted, time: .shortened) + "  ").foregroundStyle(.secondary) + title
     }
@@ -213,6 +215,7 @@ struct AgendaView: View {
             ForEach(isFolded(title) ? [] : lines) { line in
                 switch line {
                 case .event(let event, let time): eventRow(event, isTimed: time != nil)
+                case .reminder(let reminder, let time): ReminderRow(library: library, reminder: reminder, fontSize: fontSize, place: .agenda(time: time))
                 case .entry(let entry):
                     let file = files[entry.file], item = file.outline.items[entry.item]
                     row(item, file, listed, selected, summary: summary(entry, item, file))
@@ -338,7 +341,7 @@ struct AgendaView: View {
 }
 
 /// A calendar's color, moved toward the text color so that pale ones can be read on white and dark ones on black.
-private struct EventColor: ShapeStyle {
+struct EventColor: ShapeStyle {
     let color: Color
 
     func resolve(in environment: EnvironmentValues) -> Color {

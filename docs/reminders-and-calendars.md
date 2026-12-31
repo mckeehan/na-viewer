@@ -1,8 +1,8 @@
 # Reminders and calendars
 
-Both are off at first. macOS asks for permission when you turn one on.
+All of these are off at first. macOS asks for permission when you turn one on.
 
-## Reminders
+## Reminders about your actions
 
 Turn on **Settings > General > Remind me when something is due** to get a notification as each due date arrives. An action with a time is announced at that time. For those due on a day, choose the hour in Settings.
 
@@ -11,6 +11,17 @@ Click a notification to open the action.
 Reminders arrive even when NA Viewer is closed. It only notices changes to your files while it is open, though, so open it now and then. It hands macOS the next 60 reminders at a time.
 
 Finished actions, and those in projects on hold, send none.
+
+## Apple Reminders
+
+Keep some things in Apple's Reminders app? Turn on **Settings > Reminders > Show Apple Reminders** to see them here too, and uncheck the lists you don't want.
+
+- **[Agenda](agenda.md)** shows those due that day, and on today what is overdue, with the name of their list.
+- **Reminders** in the left panel shows everything still to be done, by list. The number on it is how many are due today or overdue.
+
+Click the circle to finish one. That finishes it in Reminders, on all your devices. You can undo it, as with any [change](actions.md). A reminder that repeats moves to its next date.
+
+Reminders stay in the Reminders app. They aren't copied to your todo files, so `na` and your searches don't find them. To add or change one, use the Reminders app; **Open Reminders** takes you there. The phone app doesn't show them.
 
 ## Calendars
 

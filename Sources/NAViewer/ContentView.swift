@@ -7,6 +7,7 @@ struct ContentView: View {
     let reminders: Reminders
     let calendars: Calendars
     @AppStorage(Calendars.setting) private var showsEvents = false
+    @AppStorage(AppleReminders.setting) private var showsReminders = false
     @AppStorage(Reminders.setting) private var reminds = false
     @AppStorage(Reminders.dayTime) private var reminderTime = Reminders.usualDayTime
     @AppStorage("selectedView") private var selectedView = ContentView.todos
@@ -36,6 +37,7 @@ struct ContentView: View {
     @AppStorage(ReviewView.setting) private var reviewEvery = ReviewView.usualAtFirst
     private var isReview: Bool { selectedView == ReviewView.id }
     private var isAgenda: Bool { selectedView == AgendaView.id }
+    private var isReminders: Bool { showsReminders && selectedView == RemindersView.id }
     /// The project under review, which is where new actions go.
     private var reviewed: ReviewView.Row? { isReview ? ReviewView.current(library.reviews(every: reviewEvery), reviewing) : nil }
 
@@ -50,15 +52,15 @@ struct ContentView: View {
         isTags ? tag.map { .tag($0, includeFinished: includeFinished) } : sidebar.rows(library.savedSearches).first { $0.id == selectedView && $0.problem == nil }?.view
     }
     private var railSelection: Binding<String> {
-        Binding(get: { isTags || isReview || isAgenda || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
+        Binding(get: { isTags || isReview || isAgenda || isReminders || view != nil ? selectedView : Self.todos }, set: { selectedView = $0 })
     }
     private var isAll: Bool { selectedFile == Self.allFiles }
     private var files: [TodoFile] {
         if let reviewed { return [reviewed.file] }
-        return view != nil || isReview || isAgenda || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
+        return view != nil || isReview || isAgenda || isReminders || isAll ? library.files : library.files.filter { $0.url.path == selectedFile }
     }
-    private var title: String { isReview ? "Review" : isAgenda ? "Agenda" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
-    private var singleFile: TodoFile? { view == nil && !isReview && !isAgenda && !isAll ? files.first : nil }
+    private var title: String { isReview ? "Review" : isAgenda ? "Agenda" : isReminders ? "Reminders" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
+    private var singleFile: TodoFile? { view == nil && !isReview && !isAgenda && !isReminders && !isAll ? files.first : nil }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -77,6 +79,8 @@ struct ContentView: View {
                 }
             } else if isReview {
                 ReviewView(library: library, chosen: $reviewing, selection: $selection)
+            } else if isReminders {
+                RemindersView(library: library)
             } else if let view {
                 document(view)
             } else {
@@ -103,14 +107,15 @@ struct ContentView: View {
             if let singleFile { FileActions(url: singleFile.url) }
         }
         .sheet(isPresented: $adding) {
-            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isAgenda ? $focus : .constant(nil), due: $newDue)
+            AddActionSheet(library: library, files: files, focus: isReview ? .constant(reviewed?.id.path) : view == nil && !isAgenda && !isReminders ? $focus : .constant(nil), due: $newDue)
         }
-        .alert("Couldn’t Change the File", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
+        .alert("Couldn’t Make the Change", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
         .modifier(Requests(library: library, files: files, selection: $selection))
+        .modifier(ShowsReminders(reminders: library.reminders))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.
-            if !isAll, files.isEmpty, view == nil, !isReview, !isAgenda { selectedFile = Self.allFiles }
+            if !isAll, files.isEmpty, view == nil, !isReview, !isAgenda, !isReminders { selectedFile = Self.allFiles }
             @MainActor func followed(_ old: Selection) -> Selection? {
                 library.find(old).map { file, item in
                     var new = old

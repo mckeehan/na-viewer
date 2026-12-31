@@ -18,6 +18,7 @@ struct SettingsView: View {
             GeneralSettings(library: library, reminders: reminders).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
             SidebarSettings(store: sidebar, library: library).tabItem { Label("Left Panel", systemImage: "sidebar.left") }.tag("sidebar")
             CalendarSettings(calendars: calendars).tabItem { Label("Calendars", systemImage: "calendar") }.tag("calendars")
+            AppleReminderSettings(reminders: library.reminders).tabItem { Label("Reminders", systemImage: "list.bullet.circle") }.tag("reminders")
             CaptureSettings(capture: capture, library: library).tabItem { Label("Capture", systemImage: "tray.and.arrow.down") }.tag("capture")
             WebSettings(server: server).tabItem { Label("Phone", systemImage: "iphone") }.tag("web")
             ThemeSettings(store: themes).tabItem { Label("Themes", systemImage: "paintpalette") }.tag("themes")

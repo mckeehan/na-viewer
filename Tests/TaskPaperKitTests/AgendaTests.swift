@@ -32,6 +32,18 @@ final class AgendaTests: XCTestCase {
         XCTAssertEqual(entries(0, "- a @defer(2026-12-24 00:00)\n- b @due(2026-12-24 00:00)"), ["due b", "available a"])
     }
 
+    func testPlacingWhatIsDue() {
+        func place(_ due: String, _ day: Int) -> String? {
+            AgendaEntry.place(due: TagDate(due, now: now)!, on: Calendar.current.date(byAdding: .day, value: day, to: now)!, now: now).map { "\($0.reason) \($0.time != nil)" }
+        }
+        XCTAssertEqual(place("2026-12-24", 0), "due false")
+        XCTAssertEqual(place("2026-12-24 09:00", 0), "due true")
+        XCTAssertEqual(place("2026-12-23 09:00", 0), "overdue false")
+        XCTAssertEqual(place("2026-12-23 09:00", -1), "due true")
+        XCTAssertNil(place("2026-12-23", 1))
+        XCTAssertNil(place("2026-12-25", 0))
+    }
+
     func testEachItemOnce() {
         XCTAssertEqual(entries(0, "- a @today @due(2026-12-24 17:00) @defer(2026-12-24)\n- b @today @due(2026-12-01)"), ["overdue b", "due a 17:0"])
         XCTAssertEqual(entries(1, "- a @today @due(2026-12-25)"), ["due a"])

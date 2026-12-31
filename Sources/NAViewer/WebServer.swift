@@ -379,7 +379,7 @@ final class WebServer {
         let files = library.files, found = calendars.events(in: DateInterval(start: first, end: end))
         let events = !UserDefaults.standard.bool(forKey: Calendars.setting) ? "off" : found == nil ? "denied" : "on"
         return days.map { day in
-            let lines = AgendaLine.lines(files.map(\.outline), found ?? [], on: day, now: library.now).map { line -> Agenda.Line in
+            let lines = AgendaLine.lines(files.map(\.outline), found ?? [], on: day, now: library.now).compactMap { line -> Agenda.Line? in
                 let clock = line.time?.formatted(date: .omitted, time: .shortened), time = line.time.map { $0.timeIntervalSince1970 * 1000 }, isAhead = line.isAhead(on: day)
                 switch line {
                 case .event(let event, _):
@@ -388,6 +388,8 @@ final class WebServer {
                 case .entry(let entry):
                     let file = files[entry.file]
                     return .init(event: nil, item: web(file.outline.items[entry.item], file), reason: "\(entry.reason)", label: clock, clock: clock, time: time, isAhead: isAhead)
+                // Phones have the Reminders app for these.
+                case .reminder: return nil
                 }
             }
             return Agenda(day: Self.name(day), lines: lines, events: events, hasLog: Doing.isOn)

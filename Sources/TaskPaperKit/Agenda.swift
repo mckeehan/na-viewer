@@ -26,6 +26,14 @@ public struct AgendaEntry: Equatable {
     /// When it is due or available. Nil for the whole day, which midnight stands for too.
     public let time: Date?
 
+    /// Why something due then is listed on a day, and at what time. Nil when it isn't.
+    public static func place(due: TagDate, on day: Date, now: Date = Date()) -> (reason: Reason, time: Date?)? {
+        let calendar = Calendar.current, start = calendar.startOfDay(for: day), today = calendar.startOfDay(for: now)
+        if start == today, due.date < today { return (.overdue, nil) }
+        guard calendar.isDate(due.date, inSameDayAs: start) else { return nil }
+        return (.due, due.hasTime && due.date != start ? due.date : nil)
+    }
+
     /// What is due on a day and what comes off deferral then, each item once. Today also has what is past due and what is tagged `@today`.
     /// - Returns: Those for the whole day by reason, past due ones longest first, then those with a time in order.
     public static func entries(_ outlines: [Outline], on day: Date, now: Date = Date()) -> [AgendaEntry] {
@@ -38,10 +46,8 @@ public struct AgendaEntry: Equatable {
                     let time = date.flatMap { $0.hasTime && $0.date != start ? $0.date : nil }
                     found.append((AgendaEntry(file: file, item: item.id, reason: reason, time: time), time ?? .distantPast))
                 }
-                if let due = item.due, start == today, due.date < today {
-                    found.append((AgendaEntry(file: file, item: item.id, reason: .overdue, time: nil), due.date))
-                } else if let due = item.due, calendar.isDate(due.date, inSameDayAs: start) {
-                    add(.due, due)
+                if let due = item.due, let place = place(due: due, on: day, now: now) {
+                    found.append((AgendaEntry(file: file, item: item.id, reason: place.reason, time: place.time), place.reason == .overdue ? due.date : place.time ?? .distantPast))
                 } else if item.isToday, start == today {
                     add(.today)
                 } else if let deferred = outline.deferral(of: item.id), calendar.isDate(deferred.date, inSameDayAs: start) {

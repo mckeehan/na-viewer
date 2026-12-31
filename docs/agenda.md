@@ -17,6 +17,7 @@ Click a section's title to fold it up. The headings inside a section, such as **
 - Actions due that day.
 - Actions you had put off until that day.
 - Calendar events, once you [turn them on](reminders-and-calendars.md#calendars). All-day events are on the left with actions that have no time; the rest are on the right, in order.
+- [Apple Reminders](reminders-and-calendars.md#apple-reminders) due that day, if you turn them on.
 
 Today also shows what is overdue and what you tagged `@today`. Finished actions, and those in projects on hold, are left out.
 
