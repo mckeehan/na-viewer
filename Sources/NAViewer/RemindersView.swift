@@ -121,6 +121,7 @@ struct ReminderRow: View {
             }
             Button("Open Reminders", action: AppleReminders.openApp)
             Divider()
+            Button("Move to na…") { library.reminders.moving = reminder }.disabled(!library.reminders.canChange(reminder))
             Button("Delete…") { library.reminders.deleting = reminder }
         }
         .accessibilityAction(named: "Show Details", select)
@@ -192,6 +193,7 @@ struct ShowsReminders: ViewModifier {
                 Button("Delete", role: .destructive) { library.delete(reminder) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in Text("It is deleted from Reminders on all your devices. Undo brings it back, but without any tags, subtasks or images it has there.") }
+            .sheet(item: Binding(get: { reminders.moving }, set: { reminders.moving = $0 })) { MoveReminderSheet(library: library, reminder: $0) }
             .task(id: isOn) { await reminders.show(isOn) }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // They may have been allowed in System Settings meanwhile.

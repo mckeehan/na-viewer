@@ -21,7 +21,7 @@ While this is on, closing the window on the Mac doesn't quit NA Viewer.
 
 <img src="images/phone.jpg" alt="The Agenda screen on a phone" width="280">
 
-- **Agenda** opens first. It is the [Agenda](agenda.md) of the Mac: the day's actions and calendar events, your doing log, and a list of your choice. Tap Yesterday, Tomorrow or an arrow to change the day, or **Other day** for any date. Tap **Project** or **Context** to choose what the tasks are grouped by; a [context](agenda.md#tasks) is a tag such as `@phone`. Tap a section's title, or a heading inside it, to fold it up; the folded Agenda bar shows what comes next. The phone remembers these choices for itself, apart from the Mac's.
+- **Agenda** opens first. It is the [Agenda](agenda.md) of the Mac: the day's actions, calendar events and Apple Reminders, your doing log, and a list of your choice. Tap Yesterday, Tomorrow or an arrow to change the day, or **Other day** for any date. Tap **Project** or **Context** to choose what the tasks are grouped by; a [context](agenda.md#tasks) is a tag such as `@phone`. Tap a section's title, or a heading inside it, to fold it up; the folded Agenda bar shows what comes next. The phone remembers these choices for itself, apart from the Mac's.
 - **Lists** has the lists in the Mac's left panel, the rest under **More**, and your todo files with their projects.
 - **Today** is what you tagged `@today`.
 - **Review** lists the [projects due for a review](review.md), and its badge counts them. Open one, look through its actions, and tap **Mark Reviewed**. The button turns green to say it's done, then the next project slides in. If you marked one by mistake, tap **Undo** in the message at the bottom, and it's due again.
@@ -47,13 +47,15 @@ An iPad is set up and paired the same way, and shows the same things in a layout
 
 When NA Viewer shares the screen with another app and gets narrow, it changes to the phone's layout.
 
-### Your calendar and doing log
+### Your calendar, reminders and doing log
 
-The phone shows calendar events only if you turned them on in the Mac's **Settings > Calendars**, and only from the calendars checked there. It shows your doing log unless you turned doing off. Every paired device can see both, so uncheck a calendar you don't want on your phone.
+The phone shows calendar events only if you turned them on in the Mac's **Settings > Calendars**, and only from the calendars checked there. It shows [Apple Reminders](reminders-and-calendars.md#apple-reminders) the same way: once they are on in **Settings > Reminders**, from the lists checked there. Tap a reminder's circle to finish it. It shows your doing log unless you turned doing off.
+
+Every paired device can see all three, so uncheck a calendar or list you don't want on your phone.
 
 ## Without a connection
 
-The phone shows your lists as they last were, and the agenda from yesterday to a week ahead. You can still add actions; they are sent when the app is open and reaches the Mac again. Finishing, editing and reviewing need a connection.
+The phone shows your lists as they last were, and the agenda from yesterday to a week ahead. You can still add actions; they are sent when the app is open and reaches the Mac again. Finishing, also of reminders, and editing and reviewing need a connection.
 
 If an action changed on the Mac in the meantime, the phone says so and shows the new version instead of overwriting it.
 

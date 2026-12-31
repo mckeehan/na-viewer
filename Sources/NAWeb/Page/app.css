@@ -87,6 +87,7 @@ section.card { margin-bottom: 12px; }
 .inside .card { border-radius: 0; } .inside h2, .inside h3 { margin: 10px 14px 2px; } .inside h3 { font-size: 14px; font-weight: 600; color: var(--dim); }
 .none { margin: 4px 14px 10px; color: var(--dim); font-size: 15px; } .inside .empty { padding: 14px; }
 .event .check i { width: 12px; height: 12px; border: 0; background: var(--own); }
+.rank { color: var(--orange); } .memo { margin-top: 2px; font-size: 14px; color: var(--dim); white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .event .words, .own { color: color-mix(in srgb, var(--own) 50%, var(--text)); }
 .entry { display: flex; gap: 12px; padding: 7px 14px; overflow-wrap: anywhere; } .entry time { flex: none; width: 74px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; } .entry > div { min-width: 0; }
 .mark { flex: none; width: 21px; height: 21px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--dim); }

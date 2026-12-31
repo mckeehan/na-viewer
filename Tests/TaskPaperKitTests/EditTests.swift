@@ -268,6 +268,19 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(try Query("@today or @due < tomorrow").evaluate(o, now: now).sorted(), [0, 1, 2, 4])
     }
 
+    func testAddingWithANote() throws {
+        // Lines TaskPaper would take for a task or a project are changed a little, so that all of it stays a note.
+        let note = "\nCall first:\r\n- milk\n  - eggs\n\nSee https://example.com/a: ok\nTotal: @x\n- Shop:\n\n"
+        let added = try Edit.add("Shop", project: nil, at: .start, note: note).apply(to: "Inbox:\n\t- old\n")
+        XCTAssertEqual(added, "Inbox:\n\t- Shop @na\n\t\tCall first\n\t\t• milk\n\t\t• eggs\n\n\t\tSee https://example.com/a: ok\n\t\tTotal @x\n\t\t• Shop\n\t- old\n")
+        let outline = Outline(added)
+        XCTAssertEqual(outline.projects.count, 1)
+        XCTAssertEqual(outline.items.filter { $0.type == .task }.count, 2)
+        XCTAssertEqual(outline.note(of: 1).components(separatedBy: "\n").count, 7)
+        XCTAssertEqual(try Edit.add("x", project: nil, at: .end, note: "a\nb").apply(to: ""), "Inbox:\n\t- x @na\n\t\ta\n\t\tb\n")
+        XCTAssertEqual(try Edit.add("x", project: nil, at: .end, note: " \n").apply(to: "Inbox:\r\n\t- y\r\n"), "Inbox:\r\n\t- y\r\n\t- x @na\r\n")
+    }
+
     func testADayWithATime() {
         // A Wednesday.
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 15))!

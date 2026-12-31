@@ -255,10 +255,20 @@ extension AppleReminders.Fields {
 extension Library {
     /// Finishes a reminder in Apple's Reminders app.
     func tick(_ reminder: AppleReminder) {
-        change {
-            let ticked = try self.reminders.tick(reminder.id)
-            return (.ticked(ticked), "Finished “\(ticked.title)” in Reminders" + (ticked.next.map { " · next is \($0.relative(to: self.now))" } ?? ""))
-        }
+        change { try self.ticked(reminder) }
+    }
+
+    /// The same for a device, which is told itself when it doesn't work.
+    func tickNow(_ reminder: AppleReminder) throws -> Change {
+        let (step, summary) = try ticked(reminder)
+        let change = Change(files: [], summary: summary, doing: [], reminder: step)
+        note(change)
+        return change
+    }
+
+    private func ticked(_ reminder: AppleReminder) throws -> (AppleReminders.Step, String) {
+        let ticked = try reminders.tick(reminder.id)
+        return (.ticked(ticked), "Finished “\(ticked.title)” in Reminders" + (ticked.next.map { " · next is \($0.relative(to: now))" } ?? ""))
     }
 
     func edit(_ reminder: AppleReminder, _ summary: String, _ edit: @escaping (inout AppleReminders.Fields) -> Void) {

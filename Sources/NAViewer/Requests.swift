@@ -151,7 +151,7 @@ struct SubtaskSheet: View {
     }
 }
 
-private struct SheetButtons: View {
+struct SheetButtons: View {
     let title: String
     let isReady: Bool
     let cancel: () -> Void

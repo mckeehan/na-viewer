@@ -7,6 +7,8 @@ struct AppleReminder: Identifiable, Equatable {
     let id: String
     let title: String
     let note: String
+    /// An address some apps give the reminders they make.
+    let url: URL?
     let due: TagDate?
     /// 1 is the highest and 9 the lowest. 0 is none.
     let priority: Int
@@ -38,6 +40,8 @@ final class AppleReminders {
     var chosen: AppleReminder? { selected.flatMap { id in open.first { $0.id == id } } }
     /// The one the user is asked about.
     var deleting: AppleReminder?
+    /// The one being moved to a todo file.
+    var moving: AppleReminder?
     /// The lists that new ones can go to.
     var writable: [Source] { all.filter { $0.isWritable && !hidden.contains($0.id) } }
     /// Where new ones go at first: the list Reminders uses, if it is shown.
@@ -53,6 +57,8 @@ final class AppleReminders {
     @ObservationIgnored private var observer: NSObjectProtocol?
     /// Counts the readings, since an earlier one can finish after a later one.
     @ObservationIgnored private var reading = 0
+    /// The latest reading that finished.
+    @ObservationIgnored private var read = 0
 
     /// Reads the reminders and keeps them current, or stops. Asks for permission the first time.
     func show(_ isOn: Bool) async {
@@ -76,6 +82,7 @@ final class AppleReminders {
     private func clear() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         reading += 1
+        read = reading
         (observer, store, open, all, isDenied, isLoaded) = (nil, nil, [], [], false, false)
     }
 
@@ -94,19 +101,24 @@ final class AppleReminders {
         if all != sources { all = sources }
         let shown = lists.filter { !hidden.contains($0.calendarIdentifier) }
         // An empty list would mean every one.
-        guard !shown.isEmpty else { (open, isLoaded) = ([], true); return }
+        guard !shown.isEmpty else { (open, isLoaded, read) = ([], true, this); return }
         store.fetchReminders(matching: store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: shown)) { [weak self] found in
             let found = (found ?? []).map(Self.read)
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self, self.reading == this else { return }
                 if self.open != found { self.open = found }
-                self.isLoaded = true
+                (self.isLoaded, self.read) = (true, this)
             } }
         }
     }
 
+    /// Waits until what is shown includes the changes just made, for at most two seconds.
+    func settle() async {
+        for _ in 0..<100 where read != reading { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
     private nonisolated static func read(_ reminder: EKReminder) -> AppleReminder {
-        AppleReminder(id: reminder.calendarItemIdentifier, title: reminder.title ?? "Untitled", note: reminder.notes ?? "", due: due(reminder),
+        AppleReminder(id: reminder.calendarItemIdentifier, title: reminder.title ?? "Untitled", note: reminder.notes ?? "", url: reminder.url, due: due(reminder),
                       priority: reminder.priority, repeats: reminder.recurrenceRules?.first.map(words), created: reminder.creationDate ?? .distantPast,
                       list: reminder.calendar?.title ?? "", listID: reminder.calendar?.calendarIdentifier ?? "",
                       color: reminder.calendar.map { Color(nsColor: $0.color) } ?? .gray)

@@ -64,6 +64,7 @@ private struct ReminderDetails: View {
                         LinkList(text: reminder.title + "\n" + reminder.note)
                     }
                     Divider()
+                    Button("Move to na…") { library.reminders.moving = reminder }.help("Make it an action in a todo file, and tick it off in Reminders").smallControl()
                     HStack {
                         Button("Open Reminders", action: AppleReminders.openApp).help("For its tags, subtasks, images and how it repeats")
                         Spacer()

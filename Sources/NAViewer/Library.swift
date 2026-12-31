@@ -76,7 +76,7 @@ final class Library {
         var finished: Int?
         /// The step to offer as the next action, when this change closed the last one in its project.
         var following: Item?
-        /// What this did in Apple's Reminders app. Such a change has no files.
+        /// What this did in Apple’s Reminders app. There are files too only when the reminder was moved to one.
         var reminder: AppleReminders.Step?
     }
 
@@ -159,9 +159,10 @@ final class Library {
         }
     }
 
+    /// - Parameter step: What to do in Reminders once the files are written. They are put back if it fails.
     /// - Returns: The change, or nil if the files were that way already.
     @discardableResult
-    private func make(_ edits: [(edit: Edit, url: URL)], summary: String) async throws -> Change? {
+    func make(_ edits: [(edit: Edit, url: URL)], summary: String, along step: (() throws -> AppleReminders.Step)? = nil) async throws -> Change? {
         isBusy = true
         defer { isBusy = false }
         var edits = edits
@@ -191,8 +192,13 @@ final class Library {
             }.filter { $0.before != $0.after }
             guard !files.isEmpty else { return nil }
             try Self.write(files)
+            let reminder: AppleReminders.Step?
+            do { reminder = try step?() } catch {
+                try Self.write(files.map { .init(url: $0.url, before: $0.after, after: $0.before) })
+                throw error
+            }
             elsewhere.noteOwn(files)
-            var change = Change(files: files, summary: summary + note, doing: undo, finished: nil)
+            var change = Change(files: files, summary: summary + note, doing: undo, finished: nil, reminder: reminder)
             if edits.count == 1 {
                 if case .finish(let item) = edits[0].edit { change.finished = item.id }
                 change.following = edits[0].edit.closes.flatMap { Outline(String(decoding: files[0].after, as: UTF8.self)).following($0.id) }
@@ -252,12 +258,10 @@ final class Library {
         guard let change = lastChange else { return }
         isBusy = true
         defer { isBusy = false }
-        if let step = change.reminder {
-            try await reach(change) { try await reminders.undo(step) }
-            history.stepBack()
-            return tell(Notice(change: change, isUndone: true))
-        }
-        try swap(change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }, "undoing")
+        let files = change.files.map { Change.File(url: $0.url, before: $0.after, after: $0.before) }
+        try check(files, "undoing")
+        if let step = change.reminder { try await reach(change) { try await reminders.undo(step) } }
+        try swap(files, "undoing")
         history.stepBack()
         tell(Notice(change: change, isUndone: true))
         refresh()
@@ -271,11 +275,8 @@ final class Library {
         guard let change = history.undone.last else { return }
         isBusy = true
         defer { isBusy = false }
-        if let step = change.reminder {
-            try await reach(change) { try reminders.redo(step) }
-            history.stepForward()
-            return tell(Notice(change: change))
-        }
+        try check(change.files, "redoing")
+        if let step = change.reminder { try await reach(change) { try reminders.redo(step) } }
         try swap(change.files, "redoing")
         history.stepForward()
         tell(Notice(change: change))
@@ -294,14 +295,19 @@ final class Library {
         }
     }
 
-    /// Replaces files that are still as they were left.
-    private func swap(_ files: [Change.File], _ what: String) throws {
+    /// Refuses files that aren't as they were left.
+    private func check(_ files: [Change.File], _ what: String) throws {
         for file in files where try Data(contentsOf: file.url) != file.before {
             // Nor can anything else that was done to it, so don't let it stand in the way of other files.
             history.forget { $0.files.contains { $0.url == file.url } }
             notice = nil
             throw EditError("\(file.url.lastPathComponent) has changed since, so \(what) would lose newer edits.")
         }
+    }
+
+    private func swap(_ files: [Change.File], _ what: String) throws {
+        try check(files, what)
+        guard !files.isEmpty else { return }
         try Self.write(files)
         elsewhere.noteOwn(files)
     }
@@ -387,7 +393,7 @@ final class Library {
             if status.isOnHold { return "\(p.words) is on hold" + (status.until.map { ", deferred until \($0.midSentence)" } ?? "") }
             return status.until.map { "Deferred \(p.words) until \($0.midSentence)" } ?? "\(p.words) is active"
         case .place(let i, _, _): return "Moved “\(i.plainTitle)”"
-        case .add(let text, let project, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
+        case .add(let text, let project, _, _): return "Added “\(text)” to \(project?.title ?? "Inbox")"
         }
     }
 

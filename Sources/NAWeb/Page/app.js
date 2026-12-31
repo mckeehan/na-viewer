@@ -509,8 +509,29 @@ function eventRow(line) {
   return node
 }
 
+// One of Apple's Reminders. It can only be finished here.
+function reminderRow({ reminder, label }) {
+  const due = current(reminder.due), urgency = due?.isPast ? ' late' : due?.label.startsWith('Today') ? ' soon' : '', p = reminder.priority
+  const node = el('div', { class: 'item open' + urgency },
+    el('button', { class: 'check', 'aria-label': 'Finish ' + reminder.title, onclick: e => tickReminder(reminder, e.currentTarget) }, el('i', {}, '')),
+    el('div', { class: 'open-item' },
+      el('div', { class: 'words' }, p ? el('span', { class: 'rank' }, p < 5 ? '!!! ' : p === 5 ? '!! ' : '! ') : '', reminder.title),
+      reminder.note && el('div', { class: 'memo' }, reminder.note),
+      el('div', { class: 'marks' }, due && el('span', { class: urgency.trim() }, due.isPast || !label ? 'Due ' + due.label : label), reminder.repeats && el('span', {}, '↻ ' + reminder.repeats), el('span', { class: 'own' }, reminder.list))))
+  node.style.setProperty('--own', reminder.color)
+  return node
+}
+
+async function tickReminder({ id, title, due }, button) {
+  button.disabled = true
+  try { said(await api('reminder', { id, title, due: due?.text })) } catch (e) { fail(e) }
+  button.disabled = false
+  reload()
+}
+
 function agendaRow(line) {
   if (line.event) return eventRow(line)
+  if (line.reminder) return reminderRow(line)
   return row(line.item, 0, (line.reason === 'available' ? 'Available · ' : '') + placeOf(line.item))
 }
 
@@ -522,7 +543,7 @@ async function agendaScreen(from) {
   const [agenda, tasks] = await Promise.all([from.agenda(day), view ? from.list({ view: view.id }) : null])
   const lines = agenda?.lines || []
   const timed = lines.filter(l => l.isAhead), next = timed.find(l => !isToday || l.time > Date.now())
-  const nextText = next ? next.clock + '  ' + (next.event || next.item).title : timed.length ? 'Nothing more today' : ''
+  const nextText = next ? next.clock + '  ' + (next.event || next.reminder || next.item).title : timed.length ? 'Nothing more today' : ''
   const column = (title, found) => foldGroup('agenda ' + title, title, '', found.length, found.length ? found.map(agendaRow) : el('p', { class: 'none' }, 'Nothing'))
   const isByContext = store.get('agendaGroup') === 'context'
   const by = (title, is) => el('button', { 'aria-pressed': String(is === isByContext), onclick: () => { store.set('agendaGroup', is ? 'context' : null); reload() } }, title)

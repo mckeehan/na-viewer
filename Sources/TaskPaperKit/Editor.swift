@@ -24,7 +24,7 @@ public enum Edit {
     /// Removes `@done`, `@started` and `@doing`, so the item is open and not started.
     case reopen(Item)
     /// Adds a next action to a project, or to the Inbox (created if missing) when `project` is nil.
-    case add(String, project: Item?, at: Position)
+    case add(String, project: Item?, at: Position, note: String = "")
     /// Moves a task to any state, dropping the tags of the state it leaves. `Item.edit(to:)` picks na's own edits where they fit.
     case status(Item, TaskState, doingID: String? = nil)
     /// Replaces the words of a task or project. Its tags are kept, after the words.
@@ -82,8 +82,8 @@ public enum Edit {
             try Self.check(item, lines)
             guard item.type == .task, item.isDone else { throw EditError("That item isn’t done.") }
             lines[item.id] = Self.removing(["done", "started", "doing"], from: item, line: lines[item.id])
-        case .add(let text, let project, let position):
-            try Self.add(text, to: project, at: position, in: &lines)
+        case .add(let text, let project, let position, let note):
+            try Self.add(text, note: note, to: project, at: position, in: &lines)
         case .status(let item, let state, let doingID):
             try Self.check(item, lines)
             guard item.type == .task else { throw EditError("Only tasks have a status.") }
@@ -205,20 +205,39 @@ public enum Edit {
         }
     }
 
-    private static func add(_ text: String, to project: Item?, at position: Position, in lines: inout [String]) throws {
+    private static func add(_ text: String, note: String, to project: Item?, at position: Position, in lines: inout [String]) throws {
         var task = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if task.hasPrefix("- ") { task.removeFirst(2) }
         guard !task.isEmpty else { throw EditError("Type something to add.") }
         if !TagParser.parse(task).contains(where: { $0.name == "na" }) { task += " @na" }
 
+        func block(indent: Int) -> [String] {
+            let tabs = String(repeating: "\t", count: indent)
+            return [tabs + "- " + task] + noteLines(from: note).map { $0.isEmpty ? "" : tabs + "\t" + $0 }
+        }
+
         if let project { try check(project, lines) }
         let outline = Outline(lines.joined(separator: "\n"))
         guard let target = project ?? outline.inbox else {
-            lines.insert(contentsOf: ["Inbox:", "\t- \(task)"], at: 0)
+            lines.insert(contentsOf: ["Inbox:"] + block(indent: 1), at: 0)
             return
         }
         let (at, indent) = slot(position, in: target, outline)
-        lines.insert(String(repeating: "\t", count: indent) + "- " + task, at: at)
+        lines.insert(contentsOf: block(indent: indent), at: at)
+    }
+
+    /// The lines of a note written elsewhere, changed where TaskPaper would read a line as a task or a project.
+    static func noteLines(from text: String) -> [String] {
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines).map { line in
+            var line = line.trimmingCharacters(in: .whitespaces)
+            while let type = Outline(line).items.first?.type, type != .note {
+                if type == .task { line = "•" + line.dropFirst() } else if let colon = line.lastIndex(of: ":") { line.remove(at: colon) } else { break }
+            }
+            return line
+        }
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        while lines.first?.isEmpty == true { lines.removeFirst() }
+        return lines
     }
 
     /// Where a new item goes in a project, and how far to indent it.

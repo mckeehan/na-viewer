@@ -194,6 +194,7 @@ final class WebServer {
             case ("POST", "/api/shortcut"): return .json(try shortcut(for: sender))
             case ("POST", "/api/change"): return .json(try await change(try request.json(WebChange.self)))
             case ("POST", "/api/project"): return .json(try await change(try request.json(WebProjectChange.self)))
+            case ("POST", "/api/reminder"): return .json(try await tick(try request.json(Ticking.self)))
             case ("POST", "/api/undo"): return .json(try await undo(try request.json(Undo.self)))
             default: throw HTTPResponse.problem(404, "There is nothing here.")
             }
@@ -348,9 +349,14 @@ final class WebServer {
 
     private struct Agenda: Encodable {
         struct Event: Encodable { let title: String, calendar: String, details: String, color: String }
-        /// An event, or an item and why it is listed.
+        struct Reminder: Encodable {
+            let id: String, title: String, note: String, list: String, color: String, due: WebItem.When?, repeats: String?
+            /// As in the Reminders app: 1 is the highest, 9 the lowest and 0 none.
+            let priority: Int
+        }
+        /// An event, a reminder, or an item and why it is listed.
         struct Line: Encodable {
-            let event: Event?, item: WebItem?, reason: String?
+            var event: Event?, reminder: Reminder?, item: WebItem?, reason: String?
             /// When it is, in words and in milliseconds since 1970. Nil for the whole day.
             let label: String?, clock: String?, time: Double?
             /// Whether it is something to be ready for.
@@ -379,17 +385,19 @@ final class WebServer {
         let files = library.files, found = calendars.events(in: DateInterval(start: first, end: end))
         let events = !UserDefaults.standard.bool(forKey: Calendars.setting) ? "off" : found == nil ? "denied" : "on"
         return days.map { day in
-            let lines = AgendaLine.lines(files.map(\.outline), found ?? [], on: day, now: library.now).compactMap { line -> Agenda.Line? in
+            let lines = AgendaLine.lines(files.map(\.outline), found ?? [], library.reminders.open, on: day, now: library.now).compactMap { line -> Agenda.Line? in
                 let clock = line.time?.formatted(date: .omitted, time: .shortened), time = line.time.map { $0.timeIntervalSince1970 * 1000 }, isAhead = line.isAhead(on: day)
                 switch line {
                 case .event(let event, _):
-                    return .init(event: .init(title: event.title, calendar: event.calendar, details: event.details, color: Self.hex(event.color)), item: nil, reason: nil,
+                    return .init(event: .init(title: event.title, calendar: event.calendar, details: event.details, color: Self.hex(event.color)),
                                  label: clock == nil ? nil : event.times(on: day), clock: clock, time: time, isAhead: isAhead)
                 case .entry(let entry):
                     let file = files[entry.file]
-                    return .init(event: nil, item: web(file.outline.items[entry.item], file), reason: "\(entry.reason)", label: clock, clock: clock, time: time, isAhead: isAhead)
-                // Phones have the Reminders app for these.
-                case .reminder: return nil
+                    return .init(item: web(file.outline.items[entry.item], file), reason: "\(entry.reason)", label: clock, clock: clock, time: time, isAhead: isAhead)
+                case .reminder(let reminder, _):
+                    return .init(reminder: .init(id: reminder.id, title: reminder.title, note: reminder.note, list: reminder.list, color: Self.hex(reminder.color),
+                                                 due: reminder.due.map { .init($0, library.now) }, repeats: reminder.repeats, priority: reminder.priority),
+                                 label: clock, clock: clock, time: time, isAhead: isAhead)
                 }
             }
             return Agenda(day: Self.name(day), lines: lines, events: events, hasLog: Doing.isOn)
@@ -439,6 +447,21 @@ final class WebServer {
         var next: WebItem?
     }
     private struct Undo: Decodable { let change: UUID }
+    /// A reminder as the device saw it.
+    private struct Ticking: Decodable { let id: String, title: String, due: String? }
+
+    /// Finishes a reminder. Only those in the lists shown can be reached.
+    private func tick(_ ticking: Ticking) async throws -> Done {
+        try await library.whenFree()
+        await library.reminders.settle()
+        // One that repeats keeps its id, so asking twice would skip a time.
+        guard let reminder = library.reminders.open.first(where: { $0.id == ticking.id }), reminder.title == ticking.title, reminder.due?.text == ticking.due else {
+            throw HTTPResponse.problem(409, "That reminder has changed since, so nothing was saved. Here is how it is now.")
+        }
+        let change = try library.tickNow(reminder)
+        await library.reminders.settle()
+        return done(change, nil)
+    }
 
     private func add(_ addition: WebAddition) async throws -> Done {
         try await library.whenFree()
@@ -478,6 +501,7 @@ final class WebServer {
         try await library.whenFree()
         guard library.lastChange?.id == undo.change else { throw HTTPResponse.problem(409, "Something else has changed since, so that can’t be undone here.") }
         try await library.takeBack()
+        await library.reminders.settle()
         logs = [:]
         return ["summary": "Undone"]
     }
