@@ -59,7 +59,7 @@ To get a newer version later, run `git pull` in the project's folder and open a 
 | `na-help update` | Explains one of these commands, with examples |
 
 - **Leave out the number** to pick from a list, for `na-show`, `na-start`, `na-finish` and `na-update`.
-- **Press Tab** to complete commands, options, projects, tags and action numbers. This works for `na` itself too.
+- **Press Tab** to complete commands, options, projects, tags and action numbers. This works for `na` itself too. For `na-show`, Tab offers only what you can do now, so not what is deferred, waiting, on hold, a maybe or in Archive. You can still type the number of any action.
 - **Actions you can't do yet are left out:** those deferred to a later day, and those done or cancelled. This is the one change to `na` itself: typed on its own, it leaves out deferred actions. `na next` still shows them.
 - **In a [sequential project](projects.md)**, finishing a step gives the next one `@na`. After the last step of a sequential or repeating task, NA Viewer opens so that you can finish the task as well.
 
