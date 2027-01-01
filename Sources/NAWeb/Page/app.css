@@ -101,7 +101,8 @@ a { color: var(--tint); }
 @keyframes next { from { transform: translateX(60%); opacity: 0; } }
 .stuck, .link small.stuck { color: var(--orange); }
 
-dialog { width: 100%; max-width: 720px; max-height: 92dvh; margin: auto auto 0; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: var(--back); color: var(--text); overscroll-behavior: contain; }
+/* Browsers only scroll a dialog by themselves when it is over the page, not when it is beside the list. */
+dialog { overflow: auto; width: 100%; max-width: 720px; max-height: 92dvh; margin: auto auto 0; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: var(--back); color: var(--text); overscroll-behavior: contain; }
 dialog::backdrop { background: #0008; }
 .bar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: 0 -16px; padding: 4px 16px; background: var(--back); }
 .bar button { min-width: 44px; min-height: 44px; color: var(--tint); font-weight: 600; }
