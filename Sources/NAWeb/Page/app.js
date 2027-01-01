@@ -471,7 +471,8 @@ function taskGroups(list, isByContext) {
   }
   let found = [...groups]
   if (isByContext) {
-    const due = item => item.due?.text || '9'
+    // What is flagged and not finished, then what is due first, as on the Mac.
+    const due = item => (item.isFlagged && item.state !== 'done' && item.state !== 'cancelled' ? '0 ' : '1 ') + (item.due?.text || '9')
     for (const [, group] of found) group.items.sort((a, b) => due(a) < due(b) ? -1 : due(a) > due(b) ? 1 : a.title.localeCompare(b.title, undefined, { numeric: true }))
     found = [...found.filter(([name]) => name !== 'context '), ...found.filter(([name]) => name === 'context ')]
   }

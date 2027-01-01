@@ -12,6 +12,11 @@ final class TaskGroupTests: XCTestCase {
     }
 
     func testByContext() { XCTAssertEqual(groups(.context), ["Home: paint, sweep", "Phone: buy, call, ask", "Other: dig"]) }
+    func testFlaggedFirstInAContext() {
+        let outline = Outline("- ask @phone @due(2026-12-30)\n- old @phone @flagged @done(2026-12-29)\n- call @phone @flagged\n- buy @phone @flagged @due(2027-01-02)\n- dig @home\n")
+        let found = TaskGroup.groups([(path: "/a", name: "a", outline: outline, found: outline.items.filter { $0.type == .task })], by: .context)
+        XCTAssertEqual(found.map { $0.entries.map(\.item.words) }, [["buy", "call", "ask", "old"], ["dig"]])
+    }
     func testByProject() { XCTAssertEqual(groups(.project), ["House/a: paint, call", "House › Garden/a: dig", "b: ask, buy", "House/b: sweep"]) }
     func testByFile() { XCTAssertEqual(groups(.file), ["a: paint, call, dig", "b: ask, buy, sweep"]) }
 }

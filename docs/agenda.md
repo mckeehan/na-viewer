@@ -49,4 +49,4 @@ The menu beside it groups the tasks by file, project or context. A context is wh
 - Order seeds for spring @na @errand
 ```
 
-Under a context, what is due first is at the top. Actions without such a tag go under **Other**, at the end.
+Under each context, flagged actions are at the top, then what is due first. Actions without such a tag go under **Other**, at the end.

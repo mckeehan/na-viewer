@@ -14,6 +14,16 @@ extension Item {
     }
 }
 
+extension Item {
+    /// What is flagged and not finished, then what is due first, then by name.
+    static func byFlag(_ a: Item, _ b: Item) -> Bool {
+        let (x, y) = (a.isFlagged && !a.isClosed, b.isFlagged && !b.isClosed)
+        return x == y ? byDue(a, b) : x
+    }
+
+    private var isClosed: Bool { state == .done || state == .cancelled }
+}
+
 /// Tasks found in several files that belong under one heading.
 public struct TaskGroup: Identifiable {
     public enum Kind: String, CaseIterable { case file, project, context }
@@ -57,7 +67,7 @@ public struct TaskGroup: Identifiable {
             }
         }
         guard kind == .context else { return groups }
-        for i in groups.indices { groups[i].entries.sort { Item.byDue($0.item, $1.item) } }
+        for i in groups.indices { groups[i].entries.sort { Item.byFlag($0.item, $1.item) } }
         let other = kind.rawValue + "\n"
         return groups.filter { $0.id != other } + groups.filter { $0.id == other }
     }
