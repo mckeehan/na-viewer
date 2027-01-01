@@ -45,6 +45,7 @@ struct NAViewerApp: App {
         }
         .defaultSize(width: 1280, height: 760)
         .commands {
+            FileCommands(library: library)
             UndoCommands(library: library, typing: typing)
             CommandGroup(after: .toolbar) {
                 Button("Bigger Text") { fontSize = min(fontSize + 1, TextSize.range.upperBound) }.keyboardShortcut("+")

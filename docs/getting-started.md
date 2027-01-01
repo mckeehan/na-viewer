@@ -24,6 +24,21 @@ With `na` you can make one in Terminal instead. This makes a todo file named aft
 na add "Buy milk @na"
 ```
 
+## How many todo files?
+
+Start with one in your home folder, for everything that has no better place. Add more when a part of your life or work deserves its own list. NA Viewer shows them all together, so splitting them up doesn't hide anything.
+
+Two ways to split them work well:
+
+- **One for each piece of work**, kept in its folder, such as `~/src/website/website.taskpaper`. In Terminal, `na` then shows what is next for the folder you are in. This suits code and anything else that has a folder of its own.
+- **One for each area of responsibility**, such as Home, Health, Finances and Work. An area is something you look after for good, with no end date. The idea comes from the [PARA method](https://fortelabs.com/blog/para/).
+
+You can mix them: a general file at home, one for each area, and one in the folder of each big piece of work.
+
+Inside a file, a *project* is smaller: a heading such as `Repaint the hallway:` with its actions below it. If one outgrows its file, give it a file of its own.
+
+To add a file, choose **File > New Todo File…**. Or go to its folder in Terminal and run `na add` with its first action, as above.
+
 ## Where your files come from
 
 If you already use `na`, there is nothing to import. NA Viewer shows the todo files `na` already knows, and `na` learns of a file when you use it in that file's folder. If a file is missing, run `na next` in its folder.

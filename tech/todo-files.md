@@ -2,7 +2,7 @@
 
 ## Which files
 
-The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that no longer exist are skipped. When there are none to show, **Create a Todo File…** makes one and adds it to this list; its extension is `ext` from `~/Library/Preferences/na/na.rc`, or `taskpaper`. They are sorted by name, ignoring case and folder. Badges on files count open `@na` items outside Archive.
+The list is na's own, `~/Library/Application Support/na/tdlist.txt`. Files that no longer exist are skipped. **File > New Todo File…**, or the button shown when there are none, makes one and adds it to this list; its extension is `ext` from `~/Library/Preferences/na/na.rc`, or `taskpaper`. They are sorted by name, ignoring case and folder. Badges on files count open `@na` items outside Archive.
 
 ## Edits
 

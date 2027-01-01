@@ -4,6 +4,8 @@ A Mac app for the todo files you keep with [na](https://github.com/ttscoff/na).
 
 `na` keeps next actions in plain TaskPaper files, one beside each project. NA Viewer gathers them all in one window, where you can see what's next, plan your day and change things. `na` keeps working just as before.
 
+New to this? Start with one todo file in your home folder, and [add more as you need them](docs/getting-started.md#how-many-todo-files).
+
 ![Agenda shows a day's events, log and tasks](docs/images/agenda.png)
 
 ## Why use it
