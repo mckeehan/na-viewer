@@ -59,7 +59,7 @@ To save a list as a file, add `> errands.md` at the end.
 
 ## Reading it
 
-Actions are grouped by context: the first tag that isn't about status and has no value, such as `@desk` or `@errand`. Those without one are under **Other**. In each group, what is due soonest comes first, and the rest are in order of name.
+Actions are grouped by [context](getting-started.md#contexts), a tag such as `@desk` or `@errand`. Those without one are under **Other**. In each group, what is due soonest comes first, and the rest are in order of name.
 
 | Mark | Meaning |
 | --- | --- |

@@ -42,11 +42,11 @@ This section isn't shown if you turned doing off.
 
 A list of your choice, picked from the menu at its right. It is the same whichever day you look at. At first it is your `na` search named `available`, or Next Actions if you have none.
 
-The menu beside it groups the tasks by file, project or context. A context is where or how you do something: the first tag on the action that isn't a mark of status, such as `@na` or `@flagged`. For example, these two actions go under **Phone** and **Errand**:
+The menu beside it groups the tasks by file, project or context. A [context](getting-started.md#contexts) is a tag that says where or how you do something, such as `@phone`. For example, these two actions go under **Phone** and **Errand**:
 
 ```
 - Ask Robin about the spare key @na @phone
 - Order seeds for spring @na @errand
 ```
 
-Under each context, flagged actions are at the top, then what is due first. Actions without such a tag go under **Other**, at the end.
+Under each context, flagged actions are at the top, then what is due first. Actions without a context go under **Other**, at the end.

@@ -50,6 +50,19 @@ Any tag works. These also change how an action looks or behaves:
 
 You rarely need to type them: the details panel has a control for each.
 
+### Contexts
+
+A context says where you do something, or what you need for it. It is a tag you make up, such as `@phone`, `@errand` or `@desk`:
+
+```
+- Ask Robin about the spare key @na @phone
+- Order seeds for spring @na @errand
+```
+
+[Agenda](agenda.md#tasks) can then group your tasks by context, so that all your phone calls are together, and **Tags** in the left panel lists everything with that tag.
+
+An action has one context: its first tag that isn't a mark of status and has no value. So `@na @due(2026-05-01) @phone @desk` goes under **Phone**. The marks of status are `@na`, `@flagged`, `@today`, `@started`, `@doing`, `@done`, `@waiting`, `@hold`, `@blocked`, `@maybe`, `@someday` and `@cancelled`.
+
 ## Keyboard shortcuts
 
 | Keys | |
