@@ -34,7 +34,7 @@ A Mac app for the todo files you keep with [na](https://github.com/ttscoff/na).
 
 ## Get started
 
-You need macOS 14 or later, `na`, and Xcode or its command line tools. `doing` is optional.
+You need macOS 14 or later, and Xcode or its command line tools. `na` and `doing` are optional: without `na`, the app can create your first todo file.
 
 ```bash
 ./scripts/build-app.sh

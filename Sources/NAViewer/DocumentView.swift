@@ -152,6 +152,8 @@ struct DocumentView: View {
                     } actions: {
                         Button("Show Archive") { library.showsArchive = true }
                     }
+                } else if results.sections.isEmpty, !files.contains(where: { $0.outline.items.contains { $0.type == .task } }) {
+                    ContentUnavailableView("No Actions Yet", systemImage: "plus.circle", description: Text("Press ⌘N to add the first one."))
                 } else if results.sections.isEmpty, let view, query.isEmpty {
                     ContentUnavailableView(view.emptyTitle, systemImage: view.icon, description: Text(view.emptyMessage))
                 } else if results.sections.isEmpty {

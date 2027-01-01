@@ -3,7 +3,7 @@
 ## What you need
 
 - A Mac with macOS 14 or later.
-- [na](https://github.com/ttscoff/na), with at least one todo file it knows about.
+- Optional: [na](https://github.com/ttscoff/na), to work with the same todos in Terminal.
 - Optional: [doing](https://github.com/ttscoff/doing), to log what you work on.
 
 NA Viewer is built from its source, which takes Xcode or its command line tools. In the project's folder:
@@ -14,9 +14,19 @@ NA Viewer is built from its source, which takes Xcode or its command line tools.
 
 Then open `dist/NA Viewer.app`.
 
+## Your first todo file
+
+If you are new to `na`, NA Viewer opens with **No Todo Files**. Click **Create a Todo File…**, then choose a name and a folder. The file starts with an Inbox, and ⌘N adds your first action to it.
+
+With `na` you can make one in Terminal instead. This makes a todo file named after the folder you are in, with one action:
+
+```bash
+na add "Buy milk @na"
+```
+
 ## Where your files come from
 
-There is nothing to import. NA Viewer shows the todo files `na` already knows, and `na` learns of a file when you use it in that file's folder. If a file is missing, run `na next` in its folder.
+If you already use `na`, there is nothing to import. NA Viewer shows the todo files `na` already knows, and `na` learns of a file when you use it in that file's folder. If a file is missing, run `na next` in its folder.
 
 The files stay plain text. Changes you make with `na`, TaskPaper or a text editor show up within about a second, and changes you make here are there for those too.
 

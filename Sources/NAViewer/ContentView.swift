@@ -215,9 +215,7 @@ struct ContentView: View {
             ColumnDivider(width: $filterListWidth, range: 170...340)
             Group {
                 if files.isEmpty {
-                    ContentUnavailableView("No Todo Files", systemImage: "tray",
-                        description: Text(library.registryFound ? "None of the files na knows about exist any more."
-                                          : "na has no list of files yet. Run na in a folder with a todo file."))
+                    NoFiles(library: library)
                 } else {
                     DocumentView(library: library, files: files, isAll: isAll, view: nil, query: $query, focus: $focus, selection: $selection).id(selectedFile)
                 }
