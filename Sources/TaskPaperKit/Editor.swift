@@ -42,7 +42,7 @@ public enum Edit {
     /// Adds a project to another, or at the top level when `parent` is nil.
     case addProject(String, in: Item?)
     case addSubtask(String, to: Item)
-    /// Adds a task after another and everything below it, at the same level.
+    /// Adds a task after another and everything below it, at the same level, or after a project's own tasks.
     case addBelow(String, Item)
     /// The same kind of change to several items of a file: a status, tags or a deletion.
     indirect case several([Edit])

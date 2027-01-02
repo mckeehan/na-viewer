@@ -2,7 +2,7 @@
 
 ## Adding
 
-Press ⌘N, or click **+**. Choose the project, and whether the action goes at its top or bottom. It is tagged `@na`, so it is in Next Actions right away.
+Choose **Item > New Action** (⌘N), or click **+**. Choose the project, and whether the action goes at its top or bottom. It is tagged `@na`, so it is in Next Actions right away.
 
 To add an Apple reminder instead, choose its list under **Add to**. This is there once you [show Apple Reminders](reminders-and-calendars.md#apple-reminders).
 
@@ -45,7 +45,9 @@ A small note symbol in the list means the action has a note. Click it to read it
 
 ## Adding below
 
-**Item > Add Action Below** (⌘↩) adds one right after the selected action, past its note and subtasks, and selects it. Press ⌘↩ again to add the next. It is tagged `@na`, unless it is a subtask. In a list with another order, such as Agenda, it may show up somewhere else.
+**Item > Add Action Below** (⌘↩) adds one right after the selected action, past its note and subtasks. With a project selected, it goes at the bottom of that project, above any projects inside it. The new action is then selected, so press ⌘↩ again to add the next.
+
+It isn't tagged `@na` unless you type that, so it shows in Everything and Not Done, but not in Next Actions.
 
 ## Subtasks
 

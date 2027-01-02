@@ -62,6 +62,11 @@ struct ContentView: View {
     private var title: String { isReview ? "Review" : isAgenda ? "Agenda" : isReminders ? "Reminders" : isTags && view == nil ? "Tags" : view?.title ?? (isAll ? "All Files" : files.first?.name ?? "NA Viewer") }
     private var singleFile: TodoFile? { view == nil && !isReview && !isAgenda && !isReminders && !isAll ? files.first : nil }
 
+    private func addNew() {
+        newDue = nil
+        adding = true
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             Rail(library: library, sidebar: sidebar, selection: railSelection)
@@ -102,8 +107,8 @@ struct ContentView: View {
         .navigationTitle(title)
         .navigationSubtitle(singleFile?.folder ?? "")
         .toolbar {
-            Button("New Action", systemImage: "plus") { newDue = nil; adding = true }
-                .keyboardShortcut("n")
+            // The menu has the shortcut.
+            Button("New Action", systemImage: "plus", action: addNew)
                 .help(isReminders ? "Add a reminder (⌘N)" : "Add a next action (⌘N)")
                 .disabled(files.isEmpty && !isReminders)
             if let singleFile { FileActions(url: singleFile.url) }
@@ -113,7 +118,7 @@ struct ContentView: View {
         }
         .alert("Couldn’t Make the Change", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
         } message: { Text(library.error ?? "") }
-        .modifier(Requests(library: library, files: files, selection: $selection))
+        .modifier(Requests(library: library, files: files, selection: $selection, addsReminder: isReminders, add: addNew))
         .modifier(ShowsReminders(library: library, view: selectedView, selection: $selection))
         .onChange(of: library.files) {
             // A drop-down can't show a file that is gone.

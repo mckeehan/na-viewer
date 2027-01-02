@@ -46,15 +46,15 @@ extension Edit {
         lines.insert((sibling.map { indentation(lines[$0]) } ?? indentation(lines[task.id]) + "\t") + "- " + text, at: (outline.descendants(of: task.id).max() ?? task.id) + 1)
     }
 
-    /// Adds a task after another, past its note and subtasks. It is a next action, unless it is a subtask, as with `addSubtask`.
-    static func addBelow(_ text: String, _ task: Item, in lines: inout [String]) throws {
+    /// Adds a task after another, past its note and subtasks, or after a project's own tasks. It is only made a next action when its text says so.
+    static func addBelow(_ text: String, _ item: Item, in lines: inout [String]) throws {
         var text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if text.hasPrefix("- ") { text.removeFirst(2) }
         guard !text.isEmpty else { throw EditError("Type something to add.") }
-        guard task.type == .task else { throw EditError("Select an action to add one below it.") }
+        guard item.type != .note else { throw EditError("Select an action or a project to add one below it.") }
         let outline = Outline(lines.joined(separator: "\n"))
-        if !outline.isSubtask(task.id), !TagParser.parse(text).contains(where: { $0.name == "na" }) { text += " @na" }
-        lines.insert(indentation(lines[task.id]) + "- " + text, at: outline.lineBelow(task.id))
+        let indent = item.type == .task ? indentation(lines[item.id]) : String(repeating: "\t", count: slot(.end, in: outline.items[item.id], outline).indent)
+        lines.insert(indent + "- " + text, at: outline.lineBelow(item.id))
     }
 
     /// Moves items, each with everything below it, to the end of a project's own items, in the order they are in.
@@ -80,7 +80,8 @@ extension Edit {
 }
 
 extension Outline {
-    /// The line after an item and everything below it, where `Edit.addBelow` puts a new one.
-    public func lineBelow(_ id: Int) -> Int { (descendants(of: id).max() ?? id) + 1 }
-    public func isSubtask(_ id: Int) -> Bool { items[id].parent.map { items[$0].type == .task } ?? false }
+    /// Where `Edit.addBelow` puts a new task: after a task and everything below it, or after a project's own tasks.
+    public func lineBelow(_ id: Int) -> Int {
+        items[id].type == .project ? Edit.slot(.end, in: items[id], self).at : (descendants(of: id).max() ?? id) + 1
+    }
 }

@@ -233,7 +233,7 @@ final class Library {
         }
     }
 
-    /// Adds an action below another, and returns it to be selected, so that the next one can go below it.
+    /// Adds an action below another, or at the bottom of a project, and returns it to be selected, so that the next one can go below it.
     func add(_ text: String, below selection: Selection) async -> Selection? {
         while isBusy { try? await Task.sleep(for: .milliseconds(50)) }
         guard let (file, item) = find(selection) else {
@@ -398,7 +398,7 @@ final class Library {
         case .delete(let i): return "Deleted “\(i.plainTitle)”"
         case .addProject(let name, let parent): return "Added the project \(name)" + (parent.map { " to \($0.words)" } ?? "")
         case .addSubtask(let text, let i): return "Added “\(text)” to “\(i.plainTitle)”"
-        case .addBelow(let text, let i): return "Added “\(text)” below “\(i.plainTitle)”"
+        case .addBelow(let text, let i): return i.type == .project ? "Added “\(text)” to \(i.words)" : "Added “\(text)” below “\(i.plainTitle)”"
         case .several(let edits): return "Changed \(edits.count) items"
         case .review(let p, _, .some): return "Reviewed \(p.words)"
         case .review(let p, _, nil): return "Changed how often \(p.words) is reviewed"
