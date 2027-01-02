@@ -233,6 +233,18 @@ final class Library {
         }
     }
 
+    /// Adds an action below another, and returns it to be selected, so that the next one can go below it.
+    func add(_ text: String, below selection: Selection) async -> Selection? {
+        while isBusy { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let (file, item) = find(selection) else {
+            error = "That item is no longer in the file, so nothing was added."
+            return nil
+        }
+        let line = file.outline.lineBelow(item.id)
+        guard await perform(.addBelow(text, item), on: file.url), let outline = files.first(where: { $0.url == file.url })?.outline, outline.items.indices.contains(line) else { return nil }
+        return Selection(file: file.url, ref: ItemRef(outline.items[line], in: outline))
+    }
+
     func undo() async {
         guard !isBusy else { return }
         do { try await takeBack() } catch { self.error = error.localizedDescription }
@@ -386,6 +398,7 @@ final class Library {
         case .delete(let i): return "Deleted “\(i.plainTitle)”"
         case .addProject(let name, let parent): return "Added the project \(name)" + (parent.map { " to \($0.words)" } ?? "")
         case .addSubtask(let text, let i): return "Added “\(text)” to “\(i.plainTitle)”"
+        case .addBelow(let text, let i): return "Added “\(text)” below “\(i.plainTitle)”"
         case .several(let edits): return "Changed \(edits.count) items"
         case .review(let p, _, .some): return "Reviewed \(p.words)"
         case .review(let p, _, nil): return "Changed how often \(p.words) is reviewed"

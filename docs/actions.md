@@ -43,6 +43,10 @@ Select an action to see and change its title, status, priority, dates, project, 
 
 A small note symbol in the list means the action has a note. Click it to read it.
 
+## Adding below
+
+**Item > Add Action Below** (⌘↩) adds one right after the selected action, past its note and subtasks, and selects it. Press ⌘↩ again to add the next. It is tagged `@na`, unless it is a subtask. In a list with another order, such as Agenda, it may show up somewhere else.
+
 ## Subtasks
 
 **Item > Add Subtask** (⇧⌘↩) adds one under the selected action.

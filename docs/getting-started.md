@@ -95,6 +95,7 @@ An action has one context: its first tag that isn't a mark of status and has no 
 | ⌘1, ⌘2, … | Go to an item in the left panel |
 | ⌘N | New action |
 | ⌥⌘N | New project |
+| ⌘↩ | Add an action below the selected one |
 | ⇧⌘↩ | Add a subtask |
 | ⌘F | Search |
 | ⌥⌘↑, ⌥⌘↓ | Move the action up or down |

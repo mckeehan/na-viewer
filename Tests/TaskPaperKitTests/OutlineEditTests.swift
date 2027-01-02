@@ -37,6 +37,21 @@ final class OutlineEditTests: XCTestCase {
         XCTAssertThrowsError(try apply(text) { .addSubtask("x", to: $0.items[0]) })
     }
 
+    func testAddingBelow() throws {
+        // Past the note and subtasks, at the same level.
+        XCTAssertEqual(try apply(text) { .addBelow("- new @home", $0.items[1]) }, text.replacingOccurrences(of: "\t\t- sub\n", with: "\t\t- sub\n\t- new @home @na\n"))
+        XCTAssertEqual(try apply(text) { .addBelow("new @na @home", $0.items[5]) }, text.replacingOccurrences(of: "\t- two\n", with: "\t- two\n\t- new @na @home\n"))
+        // Another subtask isn't made a next action.
+        XCTAssertEqual(try apply(text) { .addBelow("new", $0.items[3]) }, text.replacingOccurrences(of: "\t\t- sub\n", with: "\t\t- sub\n\t\t- new\n"))
+        // The way na indents, at the end of a file, and with Windows line endings.
+        XCTAssertEqual(try apply("P:\n- a") { .addBelow("b", $0.items[1]) }, "P:\n- a\n- b @na")
+        XCTAssertEqual(try apply("P:\r\n\t- a\r\n\t- c\r\n") { .addBelow("b", $0.items[1]) }, "P:\r\n\t- a\r\n\t- b @na\r\n\t- c\r\n")
+        XCTAssertEqual(Outline(text).lineBelow(1), 4)
+        XCTAssertThrowsError(try apply(text) { .addBelow("  ", $0.items[1]) })
+        XCTAssertThrowsError(try apply(text) { .addBelow("x", $0.items[0]) })
+        XCTAssertThrowsError(try Edit.addBelow("x", Outline("- gone").items[0]).apply(to: text))
+    }
+
     func testMovingSeveral() throws {
         // A subtask that goes along with its task isn't moved again, and what is already there stays put.
         XCTAssertEqual(try apply(text) { o in .moveAll([5, 3, 1, 7].map { o.items[$0] }, to: o.items[6]) },

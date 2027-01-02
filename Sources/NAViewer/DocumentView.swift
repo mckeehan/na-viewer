@@ -410,7 +410,10 @@ struct RowView: View {
         }
         if item.type != .note {
             Divider()
-            if item.type == .task { Button("Add Subtask…") { ask(.subtask(this)) } } else { Button("New Project Inside…") { ask(.project(this)) } }
+            if item.type == .task {
+                Button("Add Action Below…") { ask(.below(this)) }
+                Button("Add Subtask…") { ask(.subtask(this)) }
+            } else { Button("New Project Inside…") { ask(.project(this)) } }
             Button("Delete…") { ask(.delete([this])) }
         }
     }

@@ -109,6 +109,7 @@ struct ItemCommands: Commands {
             Button("Move Down") { moveItem?.down?() }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(moveItem?.down == nil)
             Divider()
             Button("New Project…") { requests?.project() }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(requests == nil)
+            Button("Add Action Below…") { requests?.below?() }.keyboardShortcut(.return).disabled(requests?.below == nil)
             Button("Add Subtask…") { requests?.subtask?() }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(requests?.subtask == nil)
             Divider()
             Button("Delete…") {

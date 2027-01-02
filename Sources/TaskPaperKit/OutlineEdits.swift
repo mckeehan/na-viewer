@@ -46,6 +46,17 @@ extension Edit {
         lines.insert((sibling.map { indentation(lines[$0]) } ?? indentation(lines[task.id]) + "\t") + "- " + text, at: (outline.descendants(of: task.id).max() ?? task.id) + 1)
     }
 
+    /// Adds a task after another, past its note and subtasks. It is a next action, unless it is a subtask, as with `addSubtask`.
+    static func addBelow(_ text: String, _ task: Item, in lines: inout [String]) throws {
+        var text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if text.hasPrefix("- ") { text.removeFirst(2) }
+        guard !text.isEmpty else { throw EditError("Type something to add.") }
+        guard task.type == .task else { throw EditError("Select an action to add one below it.") }
+        let outline = Outline(lines.joined(separator: "\n"))
+        if !outline.isSubtask(task.id), !TagParser.parse(text).contains(where: { $0.name == "na" }) { text += " @na" }
+        lines.insert(indentation(lines[task.id]) + "- " + text, at: outline.lineBelow(task.id))
+    }
+
     /// Moves items, each with everything below it, to the end of a project's own items, in the order they are in.
     static func move(_ items: [Item], to project: Item, in lines: inout [String]) throws {
         let outline = Outline(lines.joined(separator: "\n"))
@@ -66,4 +77,10 @@ extension Edit {
             return block.map { $0.hasPrefix(old) && !$0.allSatisfy(\.isWhitespace) ? String(repeating: "\t", count: indent) + $0.dropFirst(old.count) : $0 }
         }, at: at)
     }
+}
+
+extension Outline {
+    /// The line after an item and everything below it, where `Edit.addBelow` puts a new one.
+    public func lineBelow(_ id: Int) -> Int { (descendants(of: id).max() ?? id) + 1 }
+    public func isSubtask(_ id: Int) -> Bool { items[id].parent.map { items[$0].type == .task } ?? false }
 }

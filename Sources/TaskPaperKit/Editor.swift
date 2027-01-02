@@ -42,6 +42,8 @@ public enum Edit {
     /// Adds a project to another, or at the top level when `parent` is nil.
     case addProject(String, in: Item?)
     case addSubtask(String, to: Item)
+    /// Adds a task after another and everything below it, at the same level.
+    case addBelow(String, Item)
     /// The same kind of change to several items of a file: a status, tags or a deletion.
     indirect case several([Edit])
     /// Moves a task, with its notes and subtasks, to a place relative to another task or a project.
@@ -153,6 +155,9 @@ public enum Edit {
         case .addSubtask(let text, let task):
             try Self.check(task, lines)
             try Self.addSubtask(text, to: task, in: &lines)
+        case .addBelow(let text, let task):
+            try Self.check(task, lines)
+            try Self.addBelow(text, task, in: &lines)
         case .several(let edits):
             // From the bottom up, so that adding or removing lines leaves the items still to come where they were.
             return try edits.sorted { ($0.item?.id ?? 0) > ($1.item?.id ?? 0) }.reduce(source) { try $1.apply(to: $0, now: now) }
@@ -193,7 +198,7 @@ public enum Edit {
     public var item: Item? {
         switch self {
         case .start(let i, _), .finish(let i), .makeNext(let i), .pause(let i), .reopen(let i), .status(let i, _, _), .rename(let i, _), .tag(let i, _, _),
-             .untag(let i, _), .note(let i, _), .move(let i, _), .delete(let i), .place(let i, _, _), .review(let i, _, _), .setStatus(let i, _), .addSubtask(_, let i): i
+             .untag(let i, _), .note(let i, _), .move(let i, _), .delete(let i), .place(let i, _, _), .review(let i, _, _), .setStatus(let i, _), .addSubtask(_, let i), .addBelow(_, let i): i
         case .add, .addProject, .moveAll, .several: nil
         }
     }

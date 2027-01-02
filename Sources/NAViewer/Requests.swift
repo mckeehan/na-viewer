@@ -6,6 +6,7 @@ enum Request {
     /// A new project, inside the one given or at the top level.
     case project(Selection?)
     case subtask(Selection)
+    case below(Selection)
     case delete([Selection])
 }
 
@@ -13,6 +14,7 @@ enum Request {
 struct ItemRequests {
     let project: () -> Void
     let subtask: (() -> Void)?
+    let below: (() -> Void)?
     let delete: (() -> Void)?
 }
 
@@ -49,16 +51,18 @@ struct Requests: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let deletion = deletion
+        let deletion = deletion, task = selection.count == 1 && library.find(selection[0])?.item.type == .task ? selection[0] : nil
         content
             .focusedSceneValue(\.itemRequests, ItemRequests(
                 project: { library.request = .project(nil) },
-                subtask: selection.count == 1 && library.find(selection[0])?.item.type == .task ? { library.request = .subtask(selection[0]) } : nil,
+                subtask: task.map { task in { library.request = .subtask(task) } },
+                below: task.map { task in { library.request = .below(task) } },
                 delete: !selection.isEmpty ? { library.request = .delete(selection) } : library.reminders.chosen.map { chosen in { library.reminders.deleting = chosen } }))
             .sheet(isPresented: Binding(get: { if case .delete = library.request { false } else { library.request != nil } }, set: { if !$0 { library.request = nil } })) {
                 switch library.request {
                 case .project(let parent): NewProjectSheet(library: library, files: files, parent: parent)
                 case .subtask(let task): SubtaskSheet(library: library, task: task)
+                case .below(let task): BelowSheet(library: library, task: task, selection: $selection)
                 case .delete, nil: EmptyView()
                 }
             }
@@ -144,6 +148,31 @@ struct SubtaskSheet: View {
             SheetButtons(title: "Add", isReady: !text.trimmingCharacters(in: .whitespaces).isEmpty) { dismiss() } done: {
                 library.update(task) { .addSubtask(text, to: $0) }
                 dismiss()
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+}
+
+struct BelowSheet: View {
+    let library: Library
+    let task: Selection
+    @Binding var selection: [Selection]
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        let found = library.find(task)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Add Below “\(found?.item.plainTitle ?? "")”").textFont(.headline).lineLimit(2)
+            TextField("Action", text: $text, prompt: Text("What to do, with any @tags"))
+            if let found, !found.file.outline.isSubtask(found.item.id) {
+                Text("@na is added for you.").textFont(.caption).foregroundStyle(.secondary)
+            }
+            SheetButtons(title: "Add", isReady: !text.trimmingCharacters(in: .whitespaces).isEmpty) { dismiss() } done: {
+                dismiss()
+                Task { [text] in if let new = await library.add(text, below: task) { selection = [new] } }
             }
         }
         .padding(20)
