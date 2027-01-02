@@ -283,6 +283,7 @@ struct ChangeBar: View {
                         Image(systemName: "arrow.right.circle").foregroundStyle(.secondary).accessibilityHidden(true)
                         Text("Next step: “\(item.plainTitle)”").lineLimit(1).truncationMode(.middle)
                         Spacer()
+                        Text("⌃⌘N").textFont(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
                         Button("Make Next Action") { Task { await library.perform(.tag(item, "na", value: nil), on: file.url) } }
                             .keyboardShortcut("n", modifiers: [.command, .control])
                             .help("Tag it @na, since its project has no next action left (⌃⌘N)")
