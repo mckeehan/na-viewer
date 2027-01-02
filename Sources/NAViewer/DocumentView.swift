@@ -284,8 +284,8 @@ struct ChangeBar: View {
                         Text("Next step: “\(item.plainTitle)”").lineLimit(1).truncationMode(.middle)
                         Spacer()
                         Button("Make Next Action") { Task { await library.perform(.tag(item, "na", value: nil), on: file.url) } }
-                            .keyboardShortcut("n", modifiers: [.command, .shift])
-                            .help("Tag it @na, since its project has no next action left (⇧⌘N)")
+                            .keyboardShortcut("n", modifiers: [.command, .control])
+                            .help("Tag it @na, since its project has no next action left (⌃⌘N)")
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 6)

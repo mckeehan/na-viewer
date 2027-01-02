@@ -57,14 +57,17 @@ struct Requests: ViewModifier {
 
     func body(content: Content) -> some View {
         let deletion = deletion, one = selection.count == 1 ? selection[0] : nil, type = one.flatMap { library.find($0)?.item.type }
+        let below = type == .task || type == .project ? one.map { one in { library.request = .below(one) } } : nil
         content
             .focusedSceneValue(\.itemRequests, ItemRequests(
                 new: files.isEmpty && !addsReminder ? nil : add,
                 addsReminder: addsReminder,
                 project: { library.request = .project(nil) },
                 subtask: type == .task ? one.map { one in { library.request = .subtask(one) } } : nil,
-                below: type == .task || type == .project ? one.map { one in { library.request = .below(one) } } : nil,
+                below: below,
                 delete: !selection.isEmpty ? { library.request = .delete(selection) } : library.reminders.chosen.map { chosen in { library.reminders.deleting = chosen } }))
+            // A menu item can only have one shortcut, so this is the second one of Add Action Below.
+            .background { Button("Add Action Below") { below?() }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(below == nil).hidden() }
             .sheet(isPresented: Binding(get: { if case .delete = library.request { false } else { library.request != nil } }, set: { if !$0 { library.request = nil } })) {
                 switch library.request {
                 case .project(let parent): NewProjectSheet(library: library, files: files, parent: parent)

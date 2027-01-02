@@ -45,7 +45,7 @@ A small note symbol in the list means the action has a note. Click it to read it
 
 ## Adding below
 
-**Item > Add Action Below** (⌘↩) adds one right after the selected action, past its note and subtasks. With a project selected, it goes at the bottom of that project, above any projects inside it. The new action is then selected, so press ⌘↩ again to add the next.
+**Item > Add Action Below** (⌘↩ or ⇧⌘N) adds one right after the selected action, past its note and subtasks. With a project selected, it goes at the bottom of that project, above any projects inside it. The new action is then selected, so press ⌘↩ again to add the next.
 
 It isn't tagged `@na` unless you type that, so it shows in Everything and Not Done, but not in Next Actions.
 
